@@ -1,0 +1,315 @@
+//! Moteur audio : ouvre un flux d'entrée et un flux de sortie avec cpal, les relie par un
+//! ring buffer sans verrou, et fait passer le son dans la chaîne `or_dsp::Chain`.
+//!
+//! ```text
+//! [carte son IN] ─► callback entrée ─► ring buffer ─► callback sortie ─► Chain ─► [carte son OUT]
+//! ```
+//!
+//! Le traitement DSP se fait dans le callback de *sortie* : c'est lui qui impose le rythme.
+
+use std::sync::atomic::Ordering::Relaxed;
+use std::sync::Arc;
+
+use anyhow::{anyhow, bail, Context as _, Result};
+use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+use cpal::{
+    BufferSize, Device, FromSample, Sample, SampleFormat, SizedSample, Stream, StreamConfig, SupportedBufferSize,
+    SupportedStreamConfig, SupportedStreamConfigRange,
+};
+use or_dsp::chain::Chain;
+use or_dsp::Processor;
+
+use crate::shared::Shared;
+
+/// Un périphérique audio et son nom lisible.
+pub struct NamedDevice {
+    pub name: String,
+    pub device: Device,
+}
+
+fn device_name(d: &Device) -> String {
+    d.description().map(|desc| desc.name().to_string()).unwrap_or_else(|_| "<sans nom>".into())
+}
+
+/// Liste les entrées et sorties disponibles sur l'hôte par défaut (WASAPI sous Windows).
+pub fn list_devices() -> (Vec<NamedDevice>, Vec<NamedDevice>) {
+    let host = cpal::default_host();
+    let named = |device: Device| NamedDevice { name: device_name(&device), device };
+    let inputs = host.input_devices().map(|devs| devs.map(named).collect()).unwrap_or_default();
+    let outputs = host.output_devices().map(|devs| devs.map(named).collect()).unwrap_or_default();
+    (inputs, outputs)
+}
+
+/// Index des périphériques par défaut dans les listes.
+pub fn default_indices(inputs: &[NamedDevice], outputs: &[NamedDevice]) -> (Option<usize>, Option<usize>) {
+    let host = cpal::default_host();
+    let find = |list: &[NamedDevice], d: Option<Device>| {
+        let name = device_name(&d?);
+        list.iter().position(|n| n.name == name)
+    };
+    (find(inputs, host.default_input_device()), find(outputs, host.default_output_device()))
+}
+
+pub struct EngineConfig {
+    /// Canal d'entrée où est branché l'instrument (0 = entrée 1 / gauche).
+    pub input_channel: usize,
+    pub sample_rate: u32,
+    /// `None` = taille choisie par le système.
+    pub buffer_size: Option<u32>,
+}
+
+/// Un moteur en marche. Le son s'arrête quand on le `drop`.
+pub struct Engine {
+    _input: Stream,
+    _output: Stream,
+    pub description: String,
+}
+
+/// Choisit une configuration supportée à la fréquence demandée.
+/// Préfère le format `f32`, puis le moins de canaux possible (≥ `min_channels`).
+fn pick_config(
+    ranges: impl Iterator<Item = SupportedStreamConfigRange>,
+    rate: u32,
+    min_channels: u16,
+) -> Option<SupportedStreamConfigRange> {
+    let mut candidates: Vec<_> = ranges
+        .filter(|r| r.min_sample_rate() <= rate && rate <= r.max_sample_rate() && r.channels() >= min_channels)
+        .collect();
+    candidates.sort_by_key(|r| (r.sample_format() != SampleFormat::F32, r.channels()));
+    candidates.into_iter().next()
+}
+
+fn buffer_size_for(range: &SupportedStreamConfigRange, wanted: Option<u32>) -> BufferSize {
+    match (wanted, range.buffer_size()) {
+        (Some(n), SupportedBufferSize::Range { min, max }) if *min <= n && n <= *max => BufferSize::Fixed(n),
+        _ => BufferSize::Default,
+    }
+}
+
+impl Engine {
+    pub fn start(input: &NamedDevice, output: &NamedDevice, cfg: &EngineConfig, shared: Arc<Shared>) -> Result<Self> {
+        let rate = cfg.sample_rate;
+
+        let in_range = pick_config(
+            input.device.supported_input_configs().context("lecture des formats d'entrée")?,
+            rate,
+            cfg.input_channel as u16 + 1,
+        )
+        .ok_or_else(|| anyhow!("« {} » ne supporte pas {rate} Hz avec ≥ {} canal(aux)", input.name, cfg.input_channel + 1))?;
+        let out_range = pick_config(output.device.supported_output_configs().context("lecture des formats de sortie")?, rate, 1)
+            .ok_or_else(|| anyhow!("« {} » ne supporte pas {rate} Hz", output.name))?;
+
+        let in_buf = buffer_size_for(&in_range, cfg.buffer_size);
+        let out_buf = buffer_size_for(&out_range, cfg.buffer_size);
+        let in_cfg = in_range.with_sample_rate(rate);
+        let out_cfg = out_range.with_sample_rate(rate);
+
+        // Ring buffer de 1 s, pré-rempli de silence pour absorber les décalages entre
+        // les deux callbacks. Plus le pré-remplissage est petit, plus la latence est faible.
+        // Taille de période réelle : celle demandée si la carte l'accepte, sinon ~10 ms
+        // (valeur typique de WASAPI en mode partagé).
+        let period = match out_buf {
+            BufferSize::Fixed(n) => n as usize,
+            BufferSize::Default => (rate / 100) as usize,
+        };
+        let prefill = period;
+        let (mut producer, consumer) = rtrb::RingBuffer::<f32>::new(rate as usize);
+        for _ in 0..prefill {
+            let _ = producer.push(0.0);
+        }
+
+        let mut chain = Chain::default();
+        chain.set_settings(shared.load());
+        chain.prepare(rate as f32);
+
+        let input_stream = build_input(&input.device, &in_cfg, in_buf, cfg.input_channel, producer, shared.clone())?;
+        let output_stream = build_output(&output.device, &out_cfg, out_buf, consumer, chain, prefill, shared)?;
+
+        input_stream.play().context("démarrage du flux d'entrée")?;
+        output_stream.play().context("démarrage du flux de sortie")?;
+
+        let buf_txt = |b: BufferSize| match b {
+            BufferSize::Fixed(n) => format!("{n}"),
+            BufferSize::Default => "auto".into(),
+        };
+        let description = format!(
+            "{rate} Hz | in {}ch {:?} buf={} | out {}ch {:?} buf={} | ~{:.1} ms",
+            in_cfg.channels(),
+            in_cfg.sample_format(),
+            buf_txt(in_buf),
+            out_cfg.channels(),
+            out_cfg.sample_format(),
+            buf_txt(out_buf),
+            // Latence approximative : pré-remplissage + un buffer d'entrée + un de sortie.
+            (prefill + 2 * period) as f32 * 1000.0 / rate as f32,
+        );
+
+        Ok(Self { _input: input_stream, _output: output_stream, description })
+    }
+}
+
+/// Construit un flux, en réessayant avec la taille de buffer par défaut si la taille
+/// demandée est refusée.
+fn with_fallback(buf: BufferSize, mut build: impl FnMut(BufferSize) -> Result<Stream>) -> Result<Stream> {
+    match build(buf) {
+        Ok(s) => Ok(s),
+        Err(_) if buf != BufferSize::Default => build(BufferSize::Default),
+        Err(e) => Err(e),
+    }
+}
+
+macro_rules! dispatch_format {
+    ($fmt:expr, $func:ident, $($args:expr),*) => {
+        match $fmt {
+            SampleFormat::F32 => $func::<f32>($($args),*),
+            SampleFormat::F64 => $func::<f64>($($args),*),
+            SampleFormat::I16 => $func::<i16>($($args),*),
+            SampleFormat::I32 => $func::<i32>($($args),*),
+            SampleFormat::U16 => $func::<u16>($($args),*),
+            other => bail!("format d'échantillon non géré : {other:?}"),
+        }
+    };
+}
+
+fn build_input(
+    device: &Device,
+    cfg: &SupportedStreamConfig,
+    buf: BufferSize,
+    channel: usize,
+    producer: rtrb::Producer<f32>,
+    shared: Arc<Shared>,
+) -> Result<Stream> {
+    // Le producteur doit être déplacé dans le callback : on le place dans une Option
+    // pour pouvoir réessayer la construction si besoin.
+    let mut producer = Some(producer);
+    with_fallback(buf, |b| {
+        let config = StreamConfig { channels: cfg.channels(), sample_rate: cfg.sample_rate(), buffer_size: b };
+        let p = producer.take().ok_or_else(|| anyhow!("flux d'entrée déjà construit"))?;
+        dispatch_format!(cfg.sample_format(), input_stream, device, config, channel, p, shared.clone())
+    })
+}
+
+fn input_stream<T>(
+    device: &Device,
+    config: StreamConfig,
+    channel: usize,
+    mut producer: rtrb::Producer<f32>,
+    shared: Arc<Shared>,
+) -> Result<Stream>
+where
+    T: SizedSample,
+    f32: FromSample<T>,
+{
+    let channels = config.channels as usize;
+    let stream = device.build_input_stream::<T, _, _>(
+        config,
+        move |data: &[T], _| {
+            let mut peak = 0.0f32;
+            for frame in data.chunks(channels) {
+                let s = frame[channel].to_sample::<f32>();
+                peak = peak.max(s.abs());
+                // Si le buffer est plein, on perd l'échantillon (mieux que de bloquer).
+                let _ = producer.push(s);
+            }
+            shared.in_peak.max(peak);
+        },
+        |err| eprintln!("[entrée] erreur audio : {err}"),
+        None,
+    )?;
+    Ok(stream)
+}
+
+fn build_output(
+    device: &Device,
+    cfg: &SupportedStreamConfig,
+    buf: BufferSize,
+    consumer: rtrb::Consumer<f32>,
+    chain: Chain,
+    prefill: usize,
+    shared: Arc<Shared>,
+) -> Result<Stream> {
+    let mut state = Some((consumer, chain));
+    with_fallback(buf, |b| {
+        let config = StreamConfig { channels: cfg.channels(), sample_rate: cfg.sample_rate(), buffer_size: b };
+        let (c, ch) = state.take().ok_or_else(|| anyhow!("flux de sortie déjà construit"))?;
+        dispatch_format!(cfg.sample_format(), output_stream, device, config, c, ch, prefill, shared.clone())
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Test matériel : démarre le moteur sur la première carte « USB » trouvée.
+    /// `cargo test -p openragnarock-app -- --ignored --nocapture`
+    #[test]
+    #[ignore = "nécessite une carte son"]
+    fn starts_on_usb_interface() {
+        let (inputs, outputs) = list_devices();
+        let input = inputs.iter().find(|d| d.name.contains("USB")).expect("pas d'entrée USB");
+        let output = outputs.iter().find(|d| d.name.contains("USB")).expect("pas de sortie USB");
+        let shared = Arc::new(Shared::new(&Default::default()));
+        let cfg = EngineConfig { input_channel: 0, sample_rate: 48_000, buffer_size: Some(128) };
+        let engine = Engine::start(input, output, &cfg, shared.clone()).expect("démarrage");
+        println!("{} -> {} : {}", input.name, output.name, engine.description);
+        std::thread::sleep(std::time::Duration::from_secs(6));
+        println!("underruns = {}", shared.underruns.load(Relaxed));
+        drop(engine);
+    }
+}
+
+fn output_stream<T>(
+    device: &Device,
+    config: StreamConfig,
+    mut consumer: rtrb::Consumer<f32>,
+    mut chain: Chain,
+    prefill: usize,
+    shared: Arc<Shared>,
+) -> Result<Stream>
+where
+    T: SizedSample + FromSample<f32>,
+{
+    let channels = config.channels as usize;
+    // Les premiers callbacks peuvent arriver avant que l'entrée n'ait démarré : on ne
+    // compte pas ces trous-là.
+    let mut warmup_callbacks = 20u32;
+    let stream = device.build_output_stream::<T, _, _>(
+        config,
+        move |data: &mut [T], _| {
+            chain.set_settings(shared.load());
+
+            // Si l'entrée a pris de l'avance (dérive d'horloge), on jette l'excédent
+            // pour que la latence ne grossisse pas indéfiniment.
+            let frames = data.len() / channels;
+            let max_fill = prefill * 3 + frames;
+            while consumer.slots() > max_fill {
+                let _ = consumer.pop();
+            }
+
+            let mut peak = 0.0f32;
+            let mut underrun = false;
+            for frame in data.chunks_mut(channels) {
+                let x = consumer.pop().unwrap_or_else(|_| {
+                    underrun = true;
+                    0.0
+                });
+                // Écrêtage de sécurité pour protéger les oreilles et les enceintes.
+                let y = chain.process_sample(x).clamp(-1.0, 1.0);
+                peak = peak.max(y.abs());
+                let out = y.to_sample::<T>();
+                for s in frame.iter_mut() {
+                    *s = out;
+                }
+            }
+            shared.out_peak.max(peak);
+            if warmup_callbacks > 0 {
+                warmup_callbacks -= 1;
+            } else if underrun {
+                shared.underruns.fetch_add(1, Relaxed);
+            }
+        },
+        |err| eprintln!("[sortie] erreur audio : {err}"),
+        None,
+    )?;
+    Ok(stream)
+}

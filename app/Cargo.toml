@@ -1,0 +1,22 @@
+[package]
+name = "openragnarock-app"
+description = "Application autonome OpenRagnarock (choix des périphériques audio + réglages)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "openragnarock"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1.0.104"
+cpal = "0.18.2"
+# Backend OpenGL (glow) : plus léger que wgpu, largement suffisant pour une UI de réglages.
+eframe = { version = "0.37.0", default-features = false, features = [
+    "glow", "accesskit", "clipboard", "default_fonts", "wayland", "x11",
+] }
+or-dsp = { workspace = true }
+rtrb = "0.4.1"

@@ -1,0 +1,16 @@
+[package]
+name = "openragnarock"
+description = "Simulateur d'ampli basse open source (VST3 / CLAP / standalone)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[lib]
+# cdylib = le plugin chargé par le DAW ; lib = pour les tests.
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+nih_plug = { workspace = true }
+or-dsp = { workspace = true }

@@ -1,0 +1,3 @@
+# Nom affiché des bundles produits par `cargo xtask bundle`.
+[openragnarock]
+name = "OpenRagnarock"

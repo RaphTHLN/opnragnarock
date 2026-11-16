@@ -1,0 +1,24 @@
+[workspace]
+resolver = "2"
+members = ["crates/or-dsp", "plugin", "app", "xtask"]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2021"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/CHANGEME/OpenRagnarock"
+authors = ["OpenRagnarock contributors"]
+
+[workspace.dependencies]
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", features = ["assert_process_allocs"] }
+nih_plug_xtask = { git = "https://github.com/robbert-vdh/nih-plug.git" }
+or-dsp = { path = "crates/or-dsp" }
+
+[profile.release]
+lto = "thin"
+strip = "symbols"
+
+[profile.profiling]
+inherits = "release"
+debug = true
+strip = "none"
