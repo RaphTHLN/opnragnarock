@@ -3,10 +3,14 @@
 Simulateur d'ampli **basse** open source écrit en Rust (VST3, CLAP et application autonome).
 Licence GPLv3.
 
-> État : **v0.0, squelette**.
-> Chaîne actuelle : gain d'entrée → noise gate → ampli **Fenrir** (drive, blend, EQ 3 bandes, oversampling 1×/2×/4×) → volume de sortie.
-> L'interface est pour l'instant celle générique du DAW.
-> Voir [SPEC.md](SPEC.md) pour la feuille de route.
+> État : **v0.1 en cours**.
+> - **17 effets** : gate, compresseur, octaver, auto-wah, pitch shift, detune, drive, ampli **Fenrir**, baffle, EQ 5 bandes, bitcrusher, chorus, flanger, phaser, trémolo, delay, reverb.
+> - **Application autonome** :
+>   - mode **simple**, avec une roue de 12 styles prêts à jouer ;
+>   - mode **avancé**, avec un pedalboard complet.
+> - **Plugin VST3/CLAP** : tous les réglages sont automatisables.
+>
+> Voir [SPEC.md](SPEC.md) pour le catalogue et la feuille de route.
 
 ## Prérequis (Windows)
 
@@ -41,7 +45,7 @@ et `OpenRagnarock.clap` dans `C:\Program Files\Common Files\CLAP\`.
 
 | Dossier | Rôle |
 |---|---|
-| `crates/or-dsp` | DSP pur : filtres, gate, oversampling, amplis. Sans dépendance, testé avec `cargo test`. |
+| `crates/or-dsp` | DSP pur : catalogue d'effets (`fx/`), ampli Fenrir, chaîne, styles. Sans dépendance, testé avec `cargo test`. |
 | `plugin` | Plugin VST3/CLAP (nih-plug). |
-| `app` | Application autonome : moteur audio (cpal + ring buffer) et interface egui « style code ». |
+| `app` | Application autonome : moteur audio (cpal + ring buffer) et interface egui (roue des styles, pedalboard). |
 | `xtask` | Production des bundles de plugins. |

@@ -49,7 +49,7 @@ impl Biquad {
     /// Recalcule les coefficients sans toucher à l'état (pas de clic).
     pub fn set(&mut self, kind: FilterKind, sample_rate: f32) {
         // On borne la fréquence sous Nyquist pour rester stable.
-        let clamp = |f: f32| f.clamp(10.0, sample_rate * 0.49);
+        let clamp = |f: f32| f.clamp(10.0, (sample_rate * 0.49).max(10.0));
         // Shelving avec pente S = 1 : alpha = sin(w0)/2 · sqrt((A + 1/A)(1/S - 1) + 2)
         // se simplifie en sin(w0)/2 · sqrt(2).
         let shelf_alpha = |w0: f32, _a: f32| (w0.sin() / 2.0) * std::f32::consts::SQRT_2;

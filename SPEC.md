@@ -10,12 +10,13 @@ Un ampli utilisable au quotidien par son auteur et par n'importe qui, gratuit et
 On vise le niveau d'un rack complet de type « Blobnarök » : amplis, effets, IR, presets et MIDI.
 On ne reprend rien de Blob Audio : ni noms, ni visuels, ni presets, ni IR.
 
-**Identité visuelle** : des amplis « dans le style informatique et code ».
-- Thème sombre type éditeur de code ou terminal.
-- Police monospace, accents phosphore (vert, ambre, cyan).
-- Les potards affichent leur valeur comme une variable (`gain = 6.2`).
-- Les pédales sont présentées comme des « modules » ou fonctions chaînées (`gate() -> comp() -> fenrir() -> cab()`).
-- Le thème nordique reste en clin d'œil, dans les noms des modules.
+**Interface** : deux modes, sur le principe « choisis ton style, l'appli s'occupe de tout ». Le design est original : aucun visuel de Blob Audio n'est repris.
+- **Mode simple** : une **roue de 12 styles** (Clean, Funk Slap, Motown, Rock, Punk, Metal, Djent, Reggae/Dub, Synth Bass, Fuzz Doom, Jazz, Ambient).
+  - Un clic règle toute la chaîne.
+  - On ajuste ensuite avec 5 gros potards (drive, basses, médiums, aigus, volume).
+  - Une rangée de boutons active ou coupe chaque effet.
+- **Mode avancé** : un **pedalboard**, une carte par effet, avec LED on/off, potards rotatifs et sélecteurs.
+- Thème sombre et coloré, une couleur par effet.
 
 ## 2. Périmètre du MVP (v0.1)
 
@@ -103,6 +104,38 @@ On combine deux approches :
 **Formats exclus** :
 - **AAX** : la SDK d'Avid est sous NDA, ce qui est incompatible avec la GPL.
 - **AU** : pas pris en charge nativement, à réévaluer pour macOS.
+
+## 5 bis. Catalogue d'effets (implémenté)
+
+Ordre de la chaîne (fixe pour l'instant) :
+
+| # | Effet | Réglages |
+|---|---|---|
+| 1 | Noise Gate | seuil, relâche |
+| 2 | Compresseur | seuil, ratio, attaque, relâche, gain, mix |
+| 3 | Octaver (analogique, sub -1 / +1) | sub, octave +1, direct |
+| 4 | Auto-Wah (filtre d'enveloppe SVF) | sensibilité, plage, résonance, mode LP/BP/HP, mix |
+| 5 | Pitch Shift (granulaire synchronisé sur la période) | demi-tons ±24, fin, mix |
+| 6 | Detune (doubleur) | écart en cents, mix |
+| 7 | Drive | type Crunch/Overdrive/Fuzz, gain, tonalité, niveau, blend |
+| 8 | Fenrir (ampli basse) | drive, blend, basses, médiums, aigus, volume |
+| 9 | Baffle (filtres, en attendant les IR) | modèle 4x10/8x10/1x15, brillance, mix |
+| 10 | EQ 5 bandes | 80 Hz, 250 Hz, 800 Hz, 2,5 kHz, 6 kHz |
+| 11 | Bitcrusher | bits, réduction, mix |
+| 12 | Chorus (graves préservés) | vitesse, profondeur, coupe-bas, mix |
+| 13 | Flanger | vitesse, profondeur, réinjection, mix |
+| 14 | Phaser | vitesse, profondeur, réinjection, étages, mix |
+| 15 | Trémolo | vitesse, profondeur, forme |
+| 16 | Delay (à bande) | temps, répétitions, tonalité, mix |
+| 17 | Reverb (Freeverb, graves préservés) | taille, amorti, coupe-bas, mix |
+
+**Ajouter un effet** :
+1. Écrire une structure qui implémente `fx::Effect`.
+2. Ajouter une ligne dans la macro `fx_kinds!` (identifiant, nom, réglages).
+
+L'interface et les paramètres du plugin sont alors générés automatiquement.
+
+**Performance** : les 17 effets actifs avec l'oversampling 4x consomment environ 3 % d'un cœur CPU (48 kHz).
 
 ## 6. Feuille de route
 

@@ -119,7 +119,7 @@ impl Engine {
         }
 
         let mut chain = Chain::default();
-        chain.set_settings(shared.load());
+        chain.set_settings(&shared.load());
         chain.prepare(rate as f32);
 
         let input_stream = build_input(&input.device, &in_cfg, in_buf, cfg.input_channel, producer, shared.clone())?;
@@ -248,7 +248,7 @@ mod tests {
         let (inputs, outputs) = list_devices();
         let input = inputs.iter().find(|d| d.name.contains("USB")).expect("pas d'entrée USB");
         let output = outputs.iter().find(|d| d.name.contains("USB")).expect("pas de sortie USB");
-        let shared = Arc::new(Shared::new(&Default::default()));
+        let shared = Arc::new(Shared::new(&or_dsp::chain::ChainSettings::default()));
         let cfg = EngineConfig { input_channel: 0, sample_rate: 48_000, buffer_size: Some(128) };
         let engine = Engine::start(input, output, &cfg, shared.clone()).expect("démarrage");
         println!("{} -> {} : {}", input.name, output.name, engine.description);
@@ -276,7 +276,7 @@ where
     let stream = device.build_output_stream::<T, _, _>(
         config,
         move |data: &mut [T], _| {
-            chain.set_settings(shared.load());
+            chain.set_settings(&shared.load());
 
             // Si l'entrée a pris de l'avance (dérive d'horloge), on jette l'excédent
             // pour que la latence ne grossisse pas indéfiniment.

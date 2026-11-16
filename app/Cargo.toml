@@ -11,6 +11,10 @@ authors.workspace = true
 name = "openragnarock"
 path = "src/main.rs"
 
+[features]
+# Développement : `EFRAME_SCREENSHOT_TO=capture.png` enregistre une capture puis quitte.
+screenshot = ["eframe/__screenshot"]
+
 [dependencies]
 anyhow = "1.0.104"
 cpal = "0.18.2"

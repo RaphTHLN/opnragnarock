@@ -1,6 +1,6 @@
 //! OpenRagnarock — plugin nih-plug (VST3 + CLAP).
 //!
-//! v0.0 : entrée → gate → Fenrir → sortie, interface générique de l'hôte.
+//! Chaîne complète de `or_dsp` (17 effets), interface générique de l'hôte.
 //! L'application autonome est dans le crate `app` (choix des périphériques + GUI).
 //! Voir SPEC.md pour la suite.
 
@@ -8,8 +8,7 @@ use std::num::NonZeroU32;
 use std::sync::Arc;
 
 use nih_plug::prelude::*;
-use or_dsp::amp::FenrirSettings;
-use or_dsp::chain::{Chain, ChainSettings};
+use or_dsp::chain::Chain;
 use or_dsp::Processor;
 
 mod params;
@@ -24,23 +23,8 @@ pub struct OpenRagnarock {
 impl OpenRagnarock {
     /// Lit les paramètres de l'hôte et les applique à la chaîne (une fois par bloc).
     fn sync_params(&mut self) {
-        let p = &self.params;
-        self.chain.set_settings(ChainSettings {
-            input_gain_db: p.input_gain.value(),
-            gate_enabled: p.gate_enabled.value(),
-            gate_threshold_db: p.gate_threshold.value(),
-            amp_enabled: p.amp_enabled.value(),
-            amp: FenrirSettings {
-                drive: p.drive.value(),
-                blend: p.blend.value(),
-                bass_db: p.bass.value(),
-                mid_db: p.mid.value(),
-                treble_db: p.treble.value(),
-                volume_db: p.amp_volume.value(),
-            },
-            oversampling: p.oversampling.value().into(),
-            output_gain_db: p.output_gain.value(),
-        });
+        let settings = self.params.to_settings();
+        self.chain.set_settings(&settings);
     }
 }
 
