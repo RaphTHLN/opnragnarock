@@ -214,7 +214,11 @@ mod tests {
             acc += c.process_sample(0.5 * (n as f32 * 0.0072).sin());
         }
         let elapsed = start.elapsed().as_secs_f32();
-        println!("17 effets, oversampling 4x : {:.1} % d'un cœur (somme {acc:.1})", elapsed / seconds as f32 * 100.0);
+        println!(
+            "{} effets, oversampling 4x : {:.1} % d'un cœur (somme {acc:.1})",
+            crate::fx::N_FX,
+            elapsed / seconds as f32 * 100.0
+        );
     }
 
     #[test]

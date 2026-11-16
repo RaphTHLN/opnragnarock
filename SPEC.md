@@ -10,13 +10,31 @@ Un ampli utilisable au quotidien par son auteur et par n'importe qui, gratuit et
 On vise le niveau d'un rack complet de type « Blobnarök » : amplis, effets, IR, presets et MIDI.
 On ne reprend rien de Blob Audio : ni noms, ni visuels, ni presets, ni IR.
 
-**Interface** : deux modes, sur le principe « choisis ton style, l'appli s'occupe de tout ». Le design est original : aucun visuel de Blob Audio n'est repris.
-- **Mode simple** : une **roue de 12 styles** (Clean, Funk Slap, Motown, Rock, Punk, Metal, Djent, Reggae/Dub, Synth Bass, Fuzz Doom, Jazz, Ambient).
-  - Un clic règle toute la chaîne.
-  - On ajuste ensuite avec 5 gros potards (drive, basses, médiums, aigus, volume).
-  - Une rangée de boutons active ou coupe chaque effet.
-- **Mode avancé** : un **pedalboard**, une carte par effet, avec LED on/off, potards rotatifs et sélecteurs.
-- Thème sombre et coloré, une couleur par effet.
+**Interface** : une interface web (HTML/CSS/JS) affichée par une WebView native (wry, qui utilise WebView2 sous Windows). Elle reprend le principe « choisis ton style, l'appli s'occupe de tout ». Le design est original : on ne reprend aucun visuel de Blob Audio.
+
+Le thème s'appelle « Fenrir » : cuir noir, cuivre patiné, verre fumé et lueur de givre, avec la rune ᚠ. L'écran s'organise de haut en bas :
+- **Barre du haut** : navigation entre les styles, vu-mètres, bouton marche/arrêt du son, réglages audio.
+- **Console vitrée** :
+  - accordeur YIN ;
+  - métronome avec tap tempo ;
+  - **roue 3D en tambour** des 12 styles (Clean, Funk Slap, Motown, Rock, Punk, Metal, Djent, Reggae/Dub, Synth Bass, Fuzz Doom, Jazz, Ambient) ;
+  - chaîne du signal ;
+  - faders d'entrée et de sortie à LED.
+- **Tête d'ampli Fenrir** : façade en bronze brossé, potards acier, interrupteur à levier, sélecteur de baffle.
+- **Pedalboard** : pédales en relief (LED, potards, footswitch), filtrables par famille.
+- **Skins** (`app/ui/skins.css`) : Fenrir (par défaut), Cyberpunk, Tweed 59, Inferno, **Insanity**. Pour en ajouter un : un bloc `[data-skin="…"]` dans le CSS et une entrée dans `SKINS` (app.js).
+  - Points d'accroche disponibles pour les skins :
+    - filtres SVG `#f-rough` et `#f-shred` ;
+    - calque plein écran `.skin-overlay` ;
+    - chaînes `.skin-chains` ;
+    - logo généré `.amp-logo-bm` ;
+    - formes `--star-clip` et `--amp-clip` ;
+    - variable `--rage` (0 à 1 selon le volume de sortie) et classe `.rage` sur `<html>` quand on joue fort.
+  - **Insanity** (black metal) :
+    - silhouette de l'ampli déchiquetée, façade en parchemin ;
+    - logo hérissé d'épines généré en SVG, potards et footswitchs à pointes ;
+    - sang qui coule, vitre fissurée, chaînes ;
+    - vignettage rouge qui suit le volume, et tremblement au-delà d'environ -3 dBFS.
 
 ## 2. Périmètre du MVP (v0.1)
 
@@ -118,6 +136,7 @@ Ordre de la chaîne (fixe pour l'instant) :
 | 5 | Pitch Shift (granulaire synchronisé sur la période) | demi-tons ±24, fin, mix |
 | 6 | Detune (doubleur) | écart en cents, mix |
 | 7 | Drive | type Crunch/Overdrive/Fuzz, gain, tonalité, niveau, blend |
+| 7 bis | Thrash (métal haut gain, 2 étages) | gain, tight, médiums, présence, niveau, blend |
 | 8 | Fenrir (ampli basse) | drive, blend, basses, médiums, aigus, volume |
 | 9 | Baffle (filtres, en attendant les IR) | modèle 4x10/8x10/1x15, brillance, mix |
 | 10 | EQ 5 bandes | 80 Hz, 250 Hz, 800 Hz, 2,5 kHz, 6 kHz |

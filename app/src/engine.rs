@@ -2,11 +2,13 @@
 //! ring buffer sans verrou, et fait passer le son dans la chaîne `or_dsp::Chain`.
 //!
 //! ```text
-//! [carte son IN] ─► callback entrée ─► ring buffer ─► callback sortie ─► Chain ─► [carte son OUT]
+//! [carte son IN] ─► callback entrée ─┬─► ring buffer ─► callback sortie ─► Chain ─► + métronome ─► [OUT]
+//!                                    └─► ring buffer accordeur ─► (thread UI : détection de hauteur)
 //! ```
 //!
 //! Le traitement DSP se fait dans le callback de *sortie* : c'est lui qui impose le rythme.
 
+use std::f32::consts::TAU;
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::Arc;
 
@@ -63,6 +65,9 @@ pub struct Engine {
     _input: Stream,
     _output: Stream,
     pub description: String,
+    pub sample_rate: u32,
+    /// Copie du signal d'entrée pour l'accordeur (lue par le thread UI).
+    pub tuner_feed: rtrb::Consumer<f32>,
 }
 
 /// Choisit une configuration supportée à la fréquence demandée.
@@ -86,6 +91,12 @@ fn buffer_size_for(range: &SupportedStreamConfigRange, wanted: Option<u32>) -> B
     }
 }
 
+/// Ce que le callback d'entrée alimente.
+struct InputSinks {
+    main: rtrb::Producer<f32>,
+    tuner: rtrb::Producer<f32>,
+}
+
 impl Engine {
     pub fn start(input: &NamedDevice, output: &NamedDevice, cfg: &EngineConfig, shared: Arc<Shared>) -> Result<Self> {
         let rate = cfg.sample_rate;
@@ -104,10 +115,9 @@ impl Engine {
         let in_cfg = in_range.with_sample_rate(rate);
         let out_cfg = out_range.with_sample_rate(rate);
 
-        // Ring buffer de 1 s, pré-rempli de silence pour absorber les décalages entre
-        // les deux callbacks. Plus le pré-remplissage est petit, plus la latence est faible.
         // Taille de période réelle : celle demandée si la carte l'accepte, sinon ~10 ms
-        // (valeur typique de WASAPI en mode partagé).
+        // (valeur typique de WASAPI en mode partagé). Le ring buffer est pré-rempli d'une
+        // période de silence pour absorber les décalages entre les deux callbacks.
         let period = match out_buf {
             BufferSize::Fixed(n) => n as usize,
             BufferSize::Default => (rate / 100) as usize,
@@ -117,12 +127,14 @@ impl Engine {
         for _ in 0..prefill {
             let _ = producer.push(0.0);
         }
+        let (tuner_producer, tuner_feed) = rtrb::RingBuffer::<f32>::new(rate as usize / 2);
 
         let mut chain = Chain::default();
         chain.set_settings(&shared.load());
         chain.prepare(rate as f32);
 
-        let input_stream = build_input(&input.device, &in_cfg, in_buf, cfg.input_channel, producer, shared.clone())?;
+        let sinks = InputSinks { main: producer, tuner: tuner_producer };
+        let input_stream = build_input(&input.device, &in_cfg, in_buf, cfg.input_channel, sinks, shared.clone())?;
         let output_stream = build_output(&output.device, &out_cfg, out_buf, consumer, chain, prefill, shared)?;
 
         input_stream.play().context("démarrage du flux d'entrée")?;
@@ -133,18 +145,14 @@ impl Engine {
             BufferSize::Default => "auto".into(),
         };
         let description = format!(
-            "{rate} Hz | in {}ch {:?} buf={} | out {}ch {:?} buf={} | ~{:.1} ms",
-            in_cfg.channels(),
-            in_cfg.sample_format(),
-            buf_txt(in_buf),
-            out_cfg.channels(),
-            out_cfg.sample_format(),
+            "{} kHz · buffer {} · ~{:.0} ms",
+            rate as f32 / 1000.0,
             buf_txt(out_buf),
             // Latence approximative : pré-remplissage + un buffer d'entrée + un de sortie.
             (prefill + 2 * period) as f32 * 1000.0 / rate as f32,
         );
 
-        Ok(Self { _input: input_stream, _output: output_stream, description })
+        Ok(Self { _input: input_stream, _output: output_stream, description, sample_rate: rate, tuner_feed })
     }
 }
 
@@ -176,16 +184,16 @@ fn build_input(
     cfg: &SupportedStreamConfig,
     buf: BufferSize,
     channel: usize,
-    producer: rtrb::Producer<f32>,
+    sinks: InputSinks,
     shared: Arc<Shared>,
 ) -> Result<Stream> {
-    // Le producteur doit être déplacé dans le callback : on le place dans une Option
-    // pour pouvoir réessayer la construction si besoin.
-    let mut producer = Some(producer);
+    // Les producteurs doivent être déplacés dans le callback : on les place dans une
+    // Option pour pouvoir réessayer la construction si besoin.
+    let mut sinks = Some(sinks);
     with_fallback(buf, |b| {
         let config = StreamConfig { channels: cfg.channels(), sample_rate: cfg.sample_rate(), buffer_size: b };
-        let p = producer.take().ok_or_else(|| anyhow!("flux d'entrée déjà construit"))?;
-        dispatch_format!(cfg.sample_format(), input_stream, device, config, channel, p, shared.clone())
+        let s = sinks.take().ok_or_else(|| anyhow!("flux d'entrée déjà construit"))?;
+        dispatch_format!(cfg.sample_format(), input_stream, device, config, channel, s, shared.clone())
     })
 }
 
@@ -193,7 +201,7 @@ fn input_stream<T>(
     device: &Device,
     config: StreamConfig,
     channel: usize,
-    mut producer: rtrb::Producer<f32>,
+    mut sinks: InputSinks,
     shared: Arc<Shared>,
 ) -> Result<Stream>
 where
@@ -208,8 +216,9 @@ where
             for frame in data.chunks(channels) {
                 let s = frame[channel].to_sample::<f32>();
                 peak = peak.max(s.abs());
-                // Si le buffer est plein, on perd l'échantillon (mieux que de bloquer).
-                let _ = producer.push(s);
+                // Si un buffer est plein, on perd l'échantillon (mieux que de bloquer).
+                let _ = sinks.main.push(s);
+                let _ = sinks.tuner.push(s);
             }
             shared.in_peak.max(peak);
         },
@@ -236,25 +245,52 @@ fn build_output(
     })
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+/// Métronome synthétisé : un « bip » court et décroissant, plus aigu sur le 1er temps.
+struct Metronome {
+    sample_rate: f32,
+    counter: f32,
+    beat: u32,
+    click_pos: f32,
+    click_freq: f32,
+    phase: f32,
+}
 
-    /// Test matériel : démarre le moteur sur la première carte « USB » trouvée.
-    /// `cargo test -p openragnarock-app -- --ignored --nocapture`
-    #[test]
-    #[ignore = "nécessite une carte son"]
-    fn starts_on_usb_interface() {
-        let (inputs, outputs) = list_devices();
-        let input = inputs.iter().find(|d| d.name.contains("USB")).expect("pas d'entrée USB");
-        let output = outputs.iter().find(|d| d.name.contains("USB")).expect("pas de sortie USB");
-        let shared = Arc::new(Shared::new(&or_dsp::chain::ChainSettings::default()));
-        let cfg = EngineConfig { input_channel: 0, sample_rate: 48_000, buffer_size: Some(128) };
-        let engine = Engine::start(input, output, &cfg, shared.clone()).expect("démarrage");
-        println!("{} -> {} : {}", input.name, output.name, engine.description);
-        std::thread::sleep(std::time::Duration::from_secs(6));
-        println!("underruns = {}", shared.underruns.load(Relaxed));
-        drop(engine);
+impl Metronome {
+    fn new(sample_rate: f32) -> Self {
+        Self { sample_rate, counter: 0.0, beat: 0, click_pos: f32::MAX, click_freq: 1_600.0, phase: 0.0 }
+    }
+
+    #[inline]
+    fn next(&mut self, shared: &Shared) -> f32 {
+        if !shared.metro_on.load(Relaxed) {
+            self.counter = 0.0;
+            self.beat = 0;
+            return 0.0;
+        }
+        let bpm = shared.metro_bpm.get().clamp(30.0, 300.0);
+        let beats_per_bar = shared.metro_beats.load(Relaxed).max(1);
+        let samples_per_beat = self.sample_rate * 60.0 / bpm;
+
+        if self.counter <= 0.0 {
+            self.counter += samples_per_beat;
+            let accent = self.beat % beats_per_bar == 0;
+            self.click_freq = if accent { 2_400.0 } else { 1_600.0 };
+            self.click_pos = 0.0;
+            self.phase = 0.0;
+            shared.metro_beat.store(self.beat % beats_per_bar, Relaxed);
+            shared.metro_tick.fetch_add(1, Relaxed);
+            self.beat = self.beat.wrapping_add(1);
+        }
+        self.counter -= 1.0;
+
+        // Clic de ~40 ms à enveloppe exponentielle.
+        let t = self.click_pos / self.sample_rate;
+        if t > 0.04 {
+            return 0.0;
+        }
+        self.click_pos += 1.0;
+        self.phase = (self.phase + self.click_freq / self.sample_rate).fract();
+        (self.phase * TAU).sin() * (-t / 0.008).exp() * shared.metro_volume.get()
     }
 }
 
@@ -270,6 +306,7 @@ where
     T: SizedSample + FromSample<f32>,
 {
     let channels = config.channels as usize;
+    let mut metronome = Metronome::new(config.sample_rate as f32);
     // Les premiers callbacks peuvent arriver avant que l'entrée n'ait démarré : on ne
     // compte pas ces trous-là.
     let mut warmup_callbacks = 20u32;
@@ -293,10 +330,10 @@ where
                     underrun = true;
                     0.0
                 });
-                // Écrêtage de sécurité pour protéger les oreilles et les enceintes.
-                let y = chain.process_sample(x).clamp(-1.0, 1.0);
+                let y = chain.process_sample(x);
                 peak = peak.max(y.abs());
-                let out = y.to_sample::<T>();
+                // Écrêtage de sécurité pour protéger les oreilles et les enceintes.
+                let out = (y + metronome.next(&shared)).clamp(-1.0, 1.0).to_sample::<T>();
                 for s in frame.iter_mut() {
                     *s = out;
                 }
@@ -312,4 +349,26 @@ where
         None,
     )?;
     Ok(stream)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Test matériel : démarre le moteur sur la première carte « USB » trouvée.
+    /// `cargo test -p openragnarock-app -- --ignored --nocapture`
+    #[test]
+    #[ignore = "nécessite une carte son"]
+    fn starts_on_usb_interface() {
+        let (inputs, outputs) = list_devices();
+        let input = inputs.iter().find(|d| d.name.contains("USB")).expect("pas d'entrée USB");
+        let output = outputs.iter().find(|d| d.name.contains("USB")).expect("pas de sortie USB");
+        let shared = Arc::new(Shared::new(&or_dsp::chain::ChainSettings::default()));
+        let cfg = EngineConfig { input_channel: 0, sample_rate: 48_000, buffer_size: Some(128) };
+        let engine = Engine::start(input, output, &cfg, shared.clone()).expect("démarrage");
+        println!("{} -> {} : {}", input.name, output.name, engine.description);
+        std::thread::sleep(std::time::Duration::from_secs(6));
+        println!("underruns = {}", shared.underruns.load(Relaxed));
+        drop(engine);
+    }
 }

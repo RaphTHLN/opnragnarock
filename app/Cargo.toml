@@ -1,6 +1,6 @@
-[package]
+﻿[package]
 name = "openragnarock-app"
-description = "Application autonome OpenRagnarock (choix des périphériques audio + réglages)"
+description = "Application autonome OpenRagnarock (interface web + moteur audio Rust)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -11,16 +11,12 @@ authors.workspace = true
 name = "openragnarock"
 path = "src/main.rs"
 
-[features]
-# Développement : `EFRAME_SCREENSHOT_TO=capture.png` enregistre une capture puis quitte.
-screenshot = ["eframe/__screenshot"]
-
 [dependencies]
 anyhow = "1.0.104"
 cpal = "0.18.2"
-# Backend OpenGL (glow) : plus léger que wgpu, largement suffisant pour une UI de réglages.
-eframe = { version = "0.37.0", default-features = false, features = [
-    "glow", "accesskit", "clipboard", "default_fonts", "wayland", "x11",
-] }
 or-dsp = { workspace = true }
 rtrb = "0.4.1"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+tao = "0.37.2"
+wry = "0.57.2"

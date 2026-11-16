@@ -15,6 +15,7 @@ mod filters;
 mod lofi;
 mod modulation;
 mod pitch;
+mod thrash;
 mod time;
 
 pub use drive::Drive;
@@ -23,6 +24,7 @@ pub use filters::{Cabinet, EnvFilter, GraphicEq};
 pub use lofi::Bitcrusher;
 pub use modulation::{Chorus, Flanger, Phaser, Tremolo};
 pub use pitch::{Detune, Octaver, PitchShift};
+pub use thrash::Thrash;
 pub use time::{Delay, Reverb};
 
 use crate::amp::{Fenrir, FenrirSettings};
@@ -172,7 +174,7 @@ fx_kinds! {
         amount("sens", "Sensibilité", 0.5),
         amount("range", "Plage", 0.6),
         log_knob("q", "Résonance", 0.5, 12.0, 4.0, ""),
-        choice("mode", "Mode", &["Passe-bas", "Passe-bande", "Passe-haut"], 0.0),
+        choice("mode", "Filtre", &["Grave", "Médium", "Aigu"], 0.0),
         amount("mix", "Mix", 1.0),
     ];
     Pitch => "pitch", "Pitch Shift", "Transpose ta basse (octave, quinte…)", PitchShift, [
@@ -190,6 +192,14 @@ fx_kinds! {
         amount("tone", "Tonalité", 0.5),
         knob("level", "Niveau", -24.0, 12.0, 0.0, "dB"),
         amount("blend", "Blend", 0.6),
+    ];
+    Thrash => "thrash", "Thrash", "Distorsion métal haut gain : serrée, mordante, médiums creusés", Thrash, [
+        knob("gain", "Gain", 0.0, 10.0, 7.0, ""),
+        log_knob("tight", "Tight", 40.0, 500.0, 160.0, "Hz"),
+        knob("mid", "Médiums", -12.0, 12.0, -5.0, "dB"),
+        knob("presence", "Présence", -6.0, 9.0, 3.0, "dB"),
+        knob("level", "Niveau", -24.0, 6.0, -6.0, "dB"),
+        amount("blend", "Blend", 0.45),
     ];
     Amp => "amp", "Fenrir (ampli)", "Ampli basse : préampli, blend clair/saturé, EQ", Fenrir, [
         knob("drive", "Drive", 0.0, 10.0, 4.0, ""),

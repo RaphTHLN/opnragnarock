@@ -48,6 +48,16 @@ pub struct Shared {
     pub out_peak: AtomicF32,
     /// Nombre de « trous » (buffer d'entrée vide au moment de jouer).
     pub underruns: AtomicU32,
+
+    // Métronome.
+    pub metro_on: AtomicBool,
+    pub metro_bpm: AtomicF32,
+    pub metro_volume: AtomicF32,
+    pub metro_beats: AtomicU32,
+    /// Temps courant dans la mesure (pour faire clignoter l'UI).
+    pub metro_beat: AtomicU32,
+    /// Incrémenté à chaque temps.
+    pub metro_tick: AtomicU32,
 }
 
 impl Shared {
@@ -60,7 +70,15 @@ impl Shared {
             in_peak: AtomicF32::default(),
             out_peak: AtomicF32::default(),
             underruns: AtomicU32::new(0),
+            metro_on: AtomicBool::new(false),
+            metro_bpm: AtomicF32::default(),
+            metro_volume: AtomicF32::default(),
+            metro_beats: AtomicU32::new(4),
+            metro_beat: AtomicU32::new(0),
+            metro_tick: AtomicU32::new(0),
         };
+        shared.metro_bpm.set(100.0);
+        shared.metro_volume.set(0.4);
         shared.store(s);
         shared
     }

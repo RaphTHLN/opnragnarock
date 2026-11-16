@@ -1,0 +1,1110 @@
+﻿// =============================================================================
+// OpenRagnarock — interface web.
+//
+// Tout le contenu (effets, réglages, styles) vient du catalogue envoyé par Rust :
+// ajouter un effet côté Rust l'ajoute automatiquement ici.
+//
+// Rust → JS : OR.receive({type: "state" | "meters", ...})
+// JS → Rust : window.ipc.postMessage(JSON.stringify({type: ..., ...}))
+// Sans `window.ipc` (ouverture dans un navigateur), on charge dev-mock.js.
+// =============================================================================
+"use strict";
+
+const S = { catalog: null, settings: null, style: null, audio: null, metronome: null };
+const ui = { knobs: new Map(), pedals: new Map(), segs: new Map() };
+let built = false;
+
+const OR = (window.OR = { receive });
+
+function send(msg) {
+  if (window.ipc) window.ipc.postMessage(JSON.stringify(msg));
+  else mock.send(msg);
+}
+
+function receive(msg) {
+  if (msg.type === "state") {
+    S.catalog = msg.catalog;
+    S.settings = msg.settings;
+    S.style = msg.style;
+    S.audio = msg.audio;
+    S.metronome = msg.metronome;
+    applySkin(msg.skin || "fenrir", false);
+    if (!built) build();
+    syncAll();
+  } else if (msg.type === "meters") {
+    onMeters(msg);
+  }
+}
+
+// ----------------------------------------------------------------- utilitaires
+
+const $ = (id) => document.getElementById(id);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+function h(tag, cls, html) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (html != null) e.innerHTML = html;
+  return e;
+}
+
+const FX_COLORS = {
+  gate: "#8fa3b3", comp: "#4aa8ff", octave: "#7a7dff", envf: "#2fd0e0", pitch: "#b76bff",
+  detune: "#d983ff", drive: "#ff6a3d", thrash: "#e01b24", amp: "#ff7a3d", cab: "#c7854f", eq: "#9fd65a",
+  crush: "#ff3d7f", chorus: "#4fe0d0", flanger: "#3db8ff", phaser: "#6fd86f", trem: "#ffc23d",
+  delay: "#9b7bff", reverb: "#5c9cff",
+};
+const CATEGORIES = [
+  ["all", "Tous"], ["dynamics", "Dynamique"], ["drive", "Saturation"], ["filter", "Filtres"],
+  ["pitch", "Pitch"], ["modulation", "Modulation"], ["space", "Espace"],
+];
+const catLabel = (id) => (CATEGORIES.find((c) => c[0] === id) || [, ""])[1];
+
+const fxDef = (id) => S.catalog.fx.find((f) => f.id === id);
+const fxState = (id) => S.settings.fx[id];
+
+// Mêmes conversions que `ParamSpec` côté Rust.
+function norm(p, v) {
+  v = clamp(v, p.min, p.max);
+  return p.log ? Math.log(v / p.min) / Math.log(p.max / p.min) : (v - p.min) / (p.max - p.min);
+}
+function denorm(p, n) {
+  n = clamp(n, 0, 1);
+  const v = p.log ? p.min * Math.pow(p.max / p.min, n) : p.min + n * (p.max - p.min);
+  return p.choices.length ? Math.round(v) : v;
+}
+function fmt(p, v) {
+  if (p.choices.length) return p.choices[Math.round(v)] ?? "?";
+  switch (p.unit) {
+    case "%": return `${Math.round(v * 100)} %`;
+    case "": return v.toFixed(1);
+    case "st": return `${v >= 0 ? "+" : ""}${Math.round(v)} st`;
+    default: return Math.abs(v) >= 100 ? `${Math.round(v)} ${p.unit}` : `${v.toFixed(1)} ${p.unit}`;
+  }
+}
+
+// ----------------------------------------------------------- info-bulle valeur
+
+const tip = (() => {
+  const el = h("div", "value-tip");
+  el.hidden = true;
+  document.body.appendChild(el);
+  return {
+    show(target, text) {
+      const r = target.getBoundingClientRect();
+      el.style.left = `${r.left + r.width / 2}px`;
+      el.style.top = `${r.top}px`;
+      el.textContent = text;
+      el.hidden = false;
+    },
+    hide() { el.hidden = true; },
+  };
+})();
+
+// --------------------------------------------------------------------- potard
+
+/** Potard rotatif : glisser verticalement, molette, Maj = fin, double-clic = défaut. */
+function knob({ spec, value, color, cls = "", label, onChange }) {
+  const el = h("div", `knob ${cls}`);
+  el.style.setProperty("--c", color);
+  el.innerHTML = `
+    <div class="knob-dial">
+      <svg class="knob-ring" viewBox="0 0 100 100">
+        <circle class="track" cx="50" cy="50" r="45" pathLength="100" stroke-dasharray="75 100"/>
+        <circle class="value" cx="50" cy="50" r="45" pathLength="100" stroke-dasharray="0 100"/>
+      </svg>
+      <div class="knob-cap"></div>
+    </div>
+    <div class="knob-value"></div>
+    <div class="knob-name"></div>`;
+  const ring = el.querySelector(".value");
+  const cap = el.querySelector(".knob-cap");
+  const valueEl = el.querySelector(".knob-value");
+  el.querySelector(".knob-name").textContent = label ?? spec.name;
+  el.title = "Glisser · molette · Maj = fin · double-clic = défaut";
+
+  let cur = value;
+  let pos = norm(spec, value); // position continue (utile pour les pas discrets)
+
+  function render() {
+    const n = norm(spec, cur);
+    ring.setAttribute("stroke-dasharray", `${(75 * n).toFixed(2)} 100`);
+    cap.style.transform = `rotate(${-135 + 270 * n}deg)`;
+    valueEl.textContent = fmt(spec, cur);
+  }
+  function apply(n, emit) {
+    pos = clamp(n, 0, 1);
+    const v = denorm(spec, pos);
+    if (v !== cur) {
+      cur = v;
+      render();
+      if (emit) onChange(v);
+    }
+  }
+
+  el.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    el.setPointerCapture(e.pointerId);
+    el.classList.add("active");
+    pos = norm(spec, cur);
+    let lastY = e.clientY;
+    tip.show(el, fmt(spec, cur));
+    const move = (ev) => {
+      const dy = lastY - ev.clientY;
+      lastY = ev.clientY;
+      apply(pos + dy / (ev.shiftKey ? 900 : 180), true);
+      tip.show(el, fmt(spec, cur));
+    };
+    const up = () => {
+      el.classList.remove("active");
+      tip.hide();
+      el.removeEventListener("pointermove", move);
+      el.removeEventListener("pointerup", up);
+      el.removeEventListener("pointercancel", up);
+    };
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
+  });
+  el.addEventListener("dblclick", () => {
+    pos = norm(spec, spec.default);
+    cur = spec.default;
+    render();
+    onChange(cur);
+  });
+  el.addEventListener(
+    "wheel",
+    (e) => {
+      e.preventDefault();
+      pos = norm(spec, cur);
+      apply(pos - Math.sign(e.deltaY) * (e.shiftKey ? 0.004 : 0.025), true);
+      tip.show(el, fmt(spec, cur));
+      clearTimeout(el._tipTimer);
+      el._tipTimer = setTimeout(tip.hide, 700);
+    },
+    { passive: false },
+  );
+
+  render();
+  return {
+    el,
+    set(v) {
+      cur = v;
+      pos = norm(spec, v);
+      render();
+    },
+  };
+}
+
+// --------------------------------------------------------------- sélecteurs
+
+/** Boutons segmentés. `options` = [[valeur, libellé], ...]. */
+function seg(el, options, onPick) {
+  el.innerHTML = "";
+  const buttons = options.map(([value, label]) => {
+    const b = h("button", "", label);
+    b.type = "button";
+    b.addEventListener("click", (e) => {
+      e.preventDefault();
+      onPick(value);
+    });
+    el.appendChild(b);
+    return [value, b];
+  });
+  return {
+    set(v) {
+      for (const [value, b] of buttons) b.classList.toggle("on", value === v);
+    },
+  };
+}
+
+// ------------------------------------------------------------- fader vertical
+
+function fader(el, { label, min, max, onChange }) {
+  el.innerHTML = `
+    <div class="fader-label">${label}</div>
+    <div class="fader-body">
+      <div class="fader-slot"></div>
+      <div class="fader-leds">${"<i></i>".repeat(18)}</div>
+      <div class="fader-thumb"></div>
+    </div>
+    <div class="fader-value"></div>`;
+  const body = el.querySelector(".fader-body");
+  const thumb = el.querySelector(".fader-thumb");
+  const valueEl = el.querySelector(".fader-value");
+  const leds = [...el.querySelectorAll(".fader-leds i")];
+  leds.forEach((l, i) => {
+    if (i >= 15) l.classList.add("r");
+    else if (i >= 12) l.classList.add("w");
+  });
+  let cur = 0;
+
+  function render() {
+    const n = (cur - min) / (max - min);
+    thumb.style.top = `${(1 - n) * 100}%`;
+    valueEl.textContent = `${cur >= 0 ? "+" : ""}${cur.toFixed(1)} dB`;
+  }
+  function fromY(clientY) {
+    const r = body.getBoundingClientRect();
+    const n = clamp(1 - (clientY - r.top) / r.height, 0, 1);
+    cur = Math.round((min + n * (max - min)) * 2) / 2;
+    render();
+    onChange(cur);
+  }
+  body.addEventListener("pointerdown", (e) => {
+    body.setPointerCapture(e.pointerId);
+    fromY(e.clientY);
+    const move = (ev) => fromY(ev.clientY);
+    const up = () => {
+      body.removeEventListener("pointermove", move);
+      body.removeEventListener("pointerup", up);
+    };
+    body.addEventListener("pointermove", move);
+    body.addEventListener("pointerup", up);
+  });
+  body.addEventListener("dblclick", () => {
+    cur = 0;
+    render();
+    onChange(cur);
+  });
+
+  return {
+    set(v) {
+      cur = v;
+      render();
+    },
+    level(n) {
+      const lit = Math.round(n * leds.length);
+      leds.forEach((l, i) => l.classList.toggle("on", i < lit));
+    },
+  };
+}
+
+// =============================================================================
+// Construction de l'interface (une seule fois, à partir du catalogue)
+// =============================================================================
+
+function build() {
+  built = true;
+  buildTopbar();
+  buildTuner();
+  buildMetronome();
+  buildDrum();
+  buildChain();
+  buildFaders();
+  buildAmp();
+  buildBoard();
+  buildSettings();
+}
+
+function setParam(fx, param, value) {
+  fxState(fx).params[param] = value;
+  send({ type: "set_param", fx, param, value });
+  syncPreset();
+}
+
+function setEnabled(fx, enabled) {
+  fxState(fx).enabled = enabled;
+  send({ type: "set_enabled", fx, enabled });
+  syncPedal(fx);
+  syncAmp();
+  syncChain();
+  syncTabs();
+  syncPreset();
+}
+
+// --------------------------------------------------------------------- skins
+
+/** Les skins disponibles (le style de chacun est dans skins.css). */
+const SKINS = [
+  { id: "fenrir", name: "Fenrir", desc: "Cuir noir, cuivre et givre", swatch: "linear-gradient(135deg, #0b0d12 0 40%, #c7854f 40% 65%, #6fd8ff 65%)" },
+  { id: "cyber", name: "Cyberpunk", desc: "Néon, lignes de balayage, glitch", swatch: "linear-gradient(135deg, #06050c 0 35%, #ff2bd6 35% 65%, #00f0ff 65%)" },
+  { id: "tweed", name: "Tweed 59", desc: "Ampli vintage, ivoire et ambre", swatch: "repeating-linear-gradient(45deg, #c8a46a 0 3px, #8a6a3a 3px 6px)" },
+  { id: "inferno", name: "Inferno", desc: "Acier, tôle larmée et braises", swatch: "linear-gradient(135deg, #1c1c1f 0 40%, #9a9a9a 40% 55%, #ff3b30 55% 80%, #ff8c1a 80%)" },
+  { id: "insanity", name: "Insanity", desc: "Black metal : épines, chaînes, sang", swatch: "linear-gradient(160deg, #000 0 38%, #d8d1c0 38% 44%, #000 44% 70%, #7a0000 70%)" },
+];
+
+// ------------------------------------------------- formes générées pour les skins
+
+/** Générateur pseudo-aléatoire déterministe (mêmes formes à chaque lancement). */
+function rng(seed) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Potard en étoile hérissée (clip-path). */
+function starClip(points, inner) {
+  const pts = [];
+  for (let i = 0; i < points * 2; i++) {
+    const a = (i / (points * 2)) * Math.PI * 2 - Math.PI / 2;
+    const r = i % 2 === 0 ? 50 : inner;
+    pts.push(`${(50 + r * Math.cos(a)).toFixed(2)}% ${(50 + r * Math.sin(a)).toFixed(2)}%`);
+  }
+  return `polygon(${pts.join(", ")})`;
+}
+
+/** Bord supérieur déchiqueté et symétrique (silhouette de l'ampli). */
+function jaggedClip(teeth, depth, seed) {
+  const rand = rng(seed);
+  const half = Array.from({ length: Math.ceil(teeth / 2) }, () => rand());
+  const heights = half.concat([...half].reverse()).slice(0, teeth);
+  const pts = [`0 ${depth}px`];
+  heights.forEach((h, i) => {
+    const x0 = (i / teeth) * 100;
+    const x1 = ((i + 0.5) / teeth) * 100;
+    pts.push(`${x0.toFixed(2)}% ${depth}px`, `${x1.toFixed(2)}% ${(depth * (1 - (0.35 + 0.65 * h))).toFixed(1)}px`);
+  });
+  pts.push(`100% ${depth}px`, "100% 100%", "0 100%");
+  return `polygon(${pts.join(", ")})`;
+}
+
+/**
+ * Logo façon black metal : lettres déchiquetées (filtre SVG) hérissées d'épines,
+ * parfaitement symétrique comme les logos du genre.
+ */
+function blackMetalLogo(text, color = "#0b0b0b") {
+  const n = text.length;
+  const letterW = 40;
+  const W = n * letterW + 120;
+  const H = 150;
+  const base = 96;
+  const cap = 52;
+  const rand = rng(666);
+  const spikes = [];
+  const thorn = (x, y, dx, dy, w) => {
+    // Épine fine : base large, pointe effilée.
+    const len = Math.hypot(dx, dy);
+    const nx = (-dy / len) * w, ny = (dx / len) * w;
+    return `M${(x - nx).toFixed(1)} ${(y - ny).toFixed(1)} L${(x + dx).toFixed(1)} ${(y + dy).toFixed(1)} L${(x + nx).toFixed(1)} ${(y + ny).toFixed(1)} Z`;
+  };
+  const left = 60;
+  for (let i = 0; i < Math.ceil(n / 2); i++) {
+    const cx = left + i * letterW + letterW / 2;
+    // Épines vers le haut et vers le bas, plus longues au centre.
+    const center = 1 - Math.abs(i + 0.5 - n / 2) / (n / 2);
+    for (const side of [-1, 1]) {
+      const count = 1 + Math.floor(rand() * 2);
+      for (let k = 0; k < count; k++) {
+        const x = cx + (rand() - 0.5) * letterW * 0.7;
+        const y = side < 0 ? base - cap + 2 : base - 2;
+        const len = (10 + rand() * 24) * (0.6 + center);
+        const dx = (rand() - 0.5) * 16;
+        spikes.push([x, y, dx, side * len, 1.6 + rand() * 1.2]);
+      }
+    }
+  }
+  // Grandes épines horizontales aux extrémités et axe central.
+  spikes.push([left + 6, base - cap / 2, -54, -6, 3], [left + 6, base - 8, -38, 14, 2.2]);
+  spikes.push([W / 2, base - cap, 0, -40, 3], [W / 2, base, 0, 34, 2.6]);
+  const paths = [];
+  for (const [x, y, dx, dy, w] of spikes) {
+    paths.push(thorn(x, y, dx, dy, w));
+    if (x !== W / 2) paths.push(thorn(W - x, y, -dx, dy, w)); // miroir
+  }
+  return `
+    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">
+      <g fill="${color}">
+        <path d="${paths.join(" ")}" filter="url(#f-rough)"/>
+        <text x="${W / 2}" y="${base}" text-anchor="middle" textLength="${n * letterW}" lengthAdjust="spacingAndGlyphs"
+              font-family="Georgia, 'Times New Roman', serif" font-weight="900" font-size="${cap * 1.32}"
+              filter="url(#f-shred)">${text}</text>
+      </g>
+    </svg>`;
+}
+
+function setupSkinShapes() {
+  const root = document.documentElement.style;
+  root.setProperty("--star-clip", starClip(12, 36));
+  root.setProperty("--amp-clip", jaggedClip(34, 26, 13));
+}
+
+function applySkin(id, persist) {
+  if (!SKINS.some((s) => s.id === id)) id = "fenrir";
+  document.documentElement.dataset.skin = id;
+  for (const b of document.querySelectorAll(".skin-item")) b.classList.toggle("on", b.dataset.skin === id);
+  if (persist) send({ type: "set_skin", id });
+}
+
+function buildSkins() {
+  const list = $("skin-list");
+  for (const s of SKINS) {
+    const b = h("button", "skin-item", `<div class="skin-swatch"></div><div><strong>${s.name}</strong><span>${s.desc}</span></div>`);
+    b.dataset.skin = s.id;
+    b.querySelector(".skin-swatch").style.background = s.swatch;
+    b.addEventListener("click", () => {
+      applySkin(s.id, true);
+      $("skin-pop").hidden = true;
+    });
+    list.appendChild(b);
+  }
+  applySkin(document.documentElement.dataset.skin, false);
+  $("open-skins").addEventListener("click", (e) => {
+    e.stopPropagation();
+    $("skin-pop").hidden = !$("skin-pop").hidden;
+  });
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest(".skin-menu")) $("skin-pop").hidden = true;
+  });
+}
+
+// ------------------------------------------------------------------ en-tête
+
+function buildTopbar() {
+  setupSkinShapes();
+  buildSkins();
+  $("prev-style").addEventListener("click", () => drum.step(-1, true));
+  $("next-style").addEventListener("click", () => drum.step(1, true));
+  $("preset-mod").addEventListener("click", () => S.style && selectStyle(S.style));
+  $("power").addEventListener("click", togglePower);
+  $("open-settings").addEventListener("click", () => ($("settings").hidden = false));
+}
+
+function togglePower() {
+  if (S.audio.running) send({ type: "stop" });
+  else if (S.audio.input == null || S.audio.output == null) $("settings").hidden = false;
+  else send({ type: "start" });
+}
+
+function selectStyle(id) {
+  const st = S.catalog.styles.find((s) => s.id === id);
+  if (!st) return;
+  const keep = S.settings;
+  S.settings = structuredClone(st.settings);
+  S.settings.input_gain_db = keep.input_gain_db;
+  S.settings.output_gain_db = keep.output_gain_db;
+  S.settings.oversampling = keep.oversampling;
+  S.style = id;
+  send({ type: "set_style", id });
+  syncAll();
+}
+
+// ---------------------------------------------------------------- accordeur
+
+function buildTuner() {
+  const g = $("tuner-ticks");
+  for (let c = -50; c <= 50; c += 5) {
+    const a = ((c * 1.2) * Math.PI) / 180;
+    const major = c % 25 === 0;
+    const r1 = major ? 68 : 73;
+    const x1 = 100 + r1 * Math.sin(a), y1 = 100 - r1 * Math.cos(a);
+    const x2 = 100 + 82 * Math.sin(a), y2 = 100 - 82 * Math.cos(a);
+    const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+    Object.entries({ x1, y1, x2, y2 }).forEach(([k, v]) => line.setAttribute(k, v.toFixed(2)));
+    line.setAttribute("class", major ? "tick major" : "tick");
+    g.appendChild(line);
+  }
+  $("tuner").classList.add("idle");
+}
+
+function updateTuner(t) {
+  const el = $("tuner");
+  if (!t) {
+    el.classList.add("idle");
+    el.classList.remove("in-tune");
+    $("tuner-note").textContent = "–";
+    $("tuner-oct").textContent = "";
+    $("tuner-hz").textContent = S.audio?.running ? "joue une corde" : "son arrêté";
+    $("tuner-needle").style.transform = "rotate(0deg)";
+    return;
+  }
+  el.classList.remove("idle");
+  el.classList.toggle("in-tune", Math.abs(t.cents) < 3);
+  $("tuner-note").textContent = t.note;
+  $("tuner-oct").textContent = t.octave;
+  $("tuner-hz").textContent = `${t.hz.toFixed(1)} Hz · ${t.cents >= 0 ? "+" : ""}${t.cents.toFixed(0)} ct`;
+  $("tuner-needle").style.transform = `rotate(${clamp(t.cents, -50, 50) * 1.2}deg)`;
+}
+
+// ---------------------------------------------------------------- métronome
+
+const metro = { on: false, bpm: 100, volume: 0.4, taps: [], lastTick: null };
+
+function sendMetro() {
+  send({ type: "metronome", on: metro.on, bpm: metro.bpm, volume: metro.volume });
+  syncMetro();
+}
+
+function buildMetronome() {
+  const setBpm = (v) => {
+    metro.bpm = clamp(Math.round(v), 30, 300);
+    sendMetro();
+  };
+  $("metro-minus").addEventListener("click", () => setBpm(metro.bpm - 1));
+  $("metro-plus").addEventListener("click", () => setBpm(metro.bpm + 1));
+  $("metro-play").addEventListener("click", () => {
+    metro.on = !metro.on;
+    sendMetro();
+  });
+  $("metro-tap").addEventListener("click", () => {
+    const now = performance.now();
+    metro.taps = metro.taps.filter((t) => now - t < 2500).concat(now);
+    if (metro.taps.length >= 2) {
+      const gaps = metro.taps.slice(1).map((t, i) => t - metro.taps[i]);
+      setBpm(60000 / (gaps.reduce((a, b) => a + b) / gaps.length));
+    }
+  });
+  const bpmEl = $("metro-bpm");
+  bpmEl.addEventListener("pointerdown", (e) => {
+    bpmEl.setPointerCapture(e.pointerId);
+    let lastY = e.clientY;
+    let acc = metro.bpm;
+    const move = (ev) => {
+      acc += (lastY - ev.clientY) / 3;
+      lastY = ev.clientY;
+      setBpm(acc);
+    };
+    const up = () => {
+      bpmEl.removeEventListener("pointermove", move);
+      bpmEl.removeEventListener("pointerup", up);
+    };
+    bpmEl.addEventListener("pointermove", move);
+    bpmEl.addEventListener("pointerup", up);
+  });
+  bpmEl.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    setBpm(metro.bpm - Math.sign(e.deltaY));
+  }, { passive: false });
+}
+
+function syncMetro() {
+  $("metro-bpm").textContent = metro.bpm;
+  const play = $("metro-play");
+  play.classList.toggle("active", metro.on);
+  play.querySelector("span").textContent = metro.on ? "Stop" : "Jouer";
+  play.querySelector("svg").innerHTML = metro.on ? '<path d="M7 6h4v12H7zM13 6h4v12h-4z"/>' : '<path d="M8 5v14l11-7z"/>';
+}
+
+function flashBeat(beat) {
+  const dots = [...$("metro-beats").children];
+  dots.forEach((d, i) => {
+    d.classList.toggle("on", i === beat);
+    d.classList.toggle("accent", i === 0);
+  });
+  clearTimeout(flashBeat.timer);
+  flashBeat.timer = setTimeout(() => dots.forEach((d) => d.classList.remove("on")), 110);
+}
+
+// ------------------------------------------------------- roue des styles (tambour)
+
+const drum = {
+  pos: 0, // position continue, en « crans » (non bornée : la roue tourne à l'infini)
+  step: null,
+  settleTimer: null,
+};
+
+function buildDrum() {
+  const styles = S.catalog.styles;
+  const n = styles.length;
+  const stepDeg = 360 / n;
+  const itemH = 52;
+  const radius = itemH / 2 / Math.tan(((stepDeg / 2) * Math.PI) / 180);
+  const cyl = $("drum-cyl");
+  const items = styles.map((st, i) => {
+    const it = h("div", "drum-item", `<span class="swatch"></span><span>${st.name}</span>`);
+    it.style.setProperty("--c", st.color);
+    it.style.transform = `rotateX(${-i * stepDeg}deg) translateZ(${radius}px)`;
+    it.addEventListener("click", () => {
+      if (drum.dragged) return;
+      goTo(i, true);
+    });
+    cyl.appendChild(it);
+    return it;
+  });
+
+  const mod = (a) => ((a % n) + n) % n;
+  function render() {
+    cyl.style.transform = `translateZ(${-radius}px) rotateX(${drum.pos * stepDeg}deg)`;
+    const sel = mod(Math.round(drum.pos));
+    items.forEach((it, i) => it.classList.toggle("selected", i === sel));
+    const st = styles[sel];
+    $("drum-desc").textContent = st.description;
+  }
+  function settle() {
+    drum.pos = Math.round(drum.pos);
+    render();
+    const id = styles[mod(drum.pos)].id;
+    if (id !== S.style) selectStyle(id);
+  }
+  function goTo(i, commit) {
+    const cur = mod(Math.round(drum.pos));
+    let d = i - cur;
+    if (d > n / 2) d -= n;
+    if (d < -n / 2) d += n;
+    drum.pos = Math.round(drum.pos) + d;
+    render();
+    if (commit) settle();
+  }
+  drum.step = (d, commit) => {
+    drum.pos = Math.round(drum.pos) + d;
+    render();
+    clearTimeout(drum.settleTimer);
+    if (commit) drum.settleTimer = setTimeout(settle, 260);
+  };
+  drum.show = (id) => {
+    const i = styles.findIndex((s) => s.id === id);
+    if (i >= 0) goTo(i, false);
+  };
+
+  const el = $("drum");
+  el.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const now = performance.now();
+    if (now - (drum.lastWheel || 0) < 90) return;
+    drum.lastWheel = now;
+    drum.step(Math.sign(e.deltaY), true);
+  }, { passive: false });
+  el.addEventListener("pointerdown", (e) => {
+    const startY = e.clientY;
+    const startPos = drum.pos;
+    drum.dragged = false;
+    const move = (ev) => {
+      const dy = ev.clientY - startY;
+      if (!drum.dragged && Math.abs(dy) > 4) {
+        // On ne capture le pointeur qu'une fois le glissement commencé : un simple
+        // clic doit rester un clic sur le style visé.
+        drum.dragged = true;
+        el.setPointerCapture(ev.pointerId);
+        cyl.classList.add("dragging");
+      }
+      if (!drum.dragged) return;
+      drum.pos = startPos - dy / itemH;
+      render();
+    };
+    const up = () => {
+      cyl.classList.remove("dragging");
+      el.removeEventListener("pointermove", move);
+      el.removeEventListener("pointerup", up);
+      if (drum.dragged) settle();
+      setTimeout(() => (drum.dragged = false), 0);
+    };
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", up);
+  });
+  render();
+}
+
+// -------------------------------------------------------------- chaîne du signal
+
+function buildChain() {
+  $("all-off").addEventListener("click", () => {
+    for (const f of S.catalog.fx) if (fxState(f.id).enabled) setEnabled(f.id, false);
+  });
+  ui.quality = seg($("quality"), [[1, "1x"], [2, "2x"], [4, "4x"]], (v) => {
+    S.settings.oversampling = v;
+    send({ type: "set_global", key: "oversampling", value: v });
+    ui.quality.set(v);
+  });
+}
+
+function syncChain() {
+  const flow = $("chain-flow");
+  flow.innerHTML = "";
+  const node = (label, color, cls = "", fx) => {
+    const n = h("span", `chain-node ${cls}`, `${color ? "<i></i>" : ""}${label}`);
+    if (color) n.style.setProperty("--c", color);
+    if (fx) {
+      n.title = "Cliquer pour couper";
+      n.addEventListener("click", () => setEnabled(fx, false));
+    }
+    return n;
+  };
+  const arrow = () => h("span", "chain-arrow", "›");
+  flow.appendChild(node("Entrée", null, "io"));
+  let count = 0;
+  for (const f of S.catalog.fx) {
+    if (!fxState(f.id).enabled) continue;
+    count++;
+    flow.appendChild(arrow());
+    flow.appendChild(node(f.name, FX_COLORS[f.id], "", f.id));
+  }
+  flow.appendChild(arrow());
+  flow.appendChild(node("Sortie", null, "io"));
+  $("chain-count").textContent = `· ${count} actif${count > 1 ? "s" : ""}`;
+}
+
+// --------------------------------------------------------------------- faders
+
+function buildFaders() {
+  ui.faderIn = fader($("fader-in"), {
+    label: "IN", min: -24, max: 24,
+    onChange: (v) => {
+      S.settings.input_gain_db = v;
+      send({ type: "set_global", key: "input_gain_db", value: v });
+    },
+  });
+  ui.faderOut = fader($("fader-out"), {
+    label: "OUT", min: -36, max: 12,
+    onChange: (v) => {
+      S.settings.output_gain_db = v;
+      send({ type: "set_global", key: "output_gain_db", value: v });
+    },
+  });
+}
+
+// ------------------------------------------------------------ tête d'ampli
+
+function buildAmp() {
+  const amp = $("amp");
+  amp.innerHTML = `
+    <div class="amp-plate">
+      <div class="amp-left">
+        <div class="toggle-wrap">
+          <button class="toggle" id="amp-power" title="Ampli : marche / arrêt"></button>
+          <div class="toggle-labels"><span>ON</span><span>OFF</span></div>
+        </div>
+        <div class="jewel" id="amp-jewel"></div>
+        <div class="amp-logo">
+          <div class="amp-name">FENRIR</div>
+          <div class="amp-sub">BASS AMPLIFIER · MK I</div>
+        </div>
+        <div class="amp-logo-bm" id="amp-logo-bm"></div>
+      </div>
+      <div class="amp-knobs" id="amp-knobs"></div>
+      <div class="amp-right">
+        <div class="amp-caption">BAFFLE</div>
+        <div class="seg" id="cab-model"></div>
+        <div class="amp-caption">CAB SIM</div>
+        <div class="toggle-wrap">
+          <div class="amp-rune" id="amp-rune" title="Simulation de baffle : marche / arrêt">ᚠ</div>
+        </div>
+      </div>
+    </div>`;
+  $("amp-logo-bm").innerHTML = blackMetalLogo("INSANITY");
+  $("amp-power").addEventListener("click", () => setEnabled("amp", !fxState("amp").enabled));
+  $("amp-rune").addEventListener("click", () => setEnabled("cab", !fxState("cab").enabled));
+  $("amp-rune").style.cursor = "pointer";
+
+  const def = fxDef("amp");
+  const wrap = $("amp-knobs");
+  for (const p of def.params) {
+    const k = knob({
+      spec: p, value: fxState("amp").params[p.id], color: "#ff7a3d", cls: "amp-knob",
+      onChange: (v) => setParam("amp", p.id, v),
+    });
+    ui.knobs.set(`amp.${p.id}`, k);
+    wrap.appendChild(k.el);
+  }
+
+  const cab = fxDef("cab");
+  const model = cab.params.find((p) => p.id === "model");
+  ui.cabModel = seg($("cab-model"), model.choices.map((c, i) => [i, c]), (v) => {
+    setParam("cab", "model", v);
+    ui.cabModel.set(v);
+  });
+}
+
+function syncAmp() {
+  const on = fxState("amp").enabled;
+  $("amp").classList.toggle("off", !on);
+  $("amp-power").classList.toggle("on", on);
+  $("amp-jewel").classList.toggle("on", on);
+  const cabOn = fxState("cab").enabled;
+  $("amp-rune").style.opacity = cabOn ? 1 : 0.35;
+  $("amp-rune").title = `Simulation de baffle : ${cabOn ? "active" : "coupée"} (cliquer pour changer)`;
+  ui.cabModel.set(Math.round(fxState("cab").params.model));
+}
+
+// ------------------------------------------------------------------ pedalboard
+
+let currentTab = "all";
+
+function buildBoard() {
+  const tabs = $("tabs");
+  for (const [id, label] of CATEGORIES) {
+    const b = h("button", "", `${label}<span class="count"></span>`);
+    b.dataset.cat = id;
+    b.addEventListener("click", () => {
+      currentTab = id;
+      syncTabs();
+    });
+    tabs.appendChild(b);
+  }
+
+  const wrap = $("pedals");
+  for (const f of S.catalog.fx) {
+    if (f.id === "amp" || f.id === "cab") continue; // présentés sur la tête d'ampli
+    const color = FX_COLORS[f.id] || "#888";
+    const el = h("div", "pedal");
+    el.style.setProperty("--c", color);
+    el.dataset.cat = f.category;
+    el.title = f.description;
+    el.innerHTML = `
+      <i class="screw tl"></i><i class="screw tr"></i><i class="screw bl"></i><i class="screw br"></i>
+      <div class="pedal-led"></div>
+      <div class="pedal-knobs"></div>
+      <div class="pedal-plate">
+        <div class="pedal-name">${f.name}</div>
+        <div class="pedal-cat">${catLabel(f.category)}</div>
+      </div>
+      <button class="footswitch" title="Activer / couper"></button>`;
+
+    const knobs = f.params.filter((p) => !p.choices.length);
+    const grid = el.querySelector(".pedal-knobs");
+    const cols = knobs.length <= 3 ? knobs.length : knobs.length === 4 ? 2 : 3;
+    grid.style.setProperty("--cols", cols);
+    if (knobs.length <= 3) grid.classList.add("big");
+    if (knobs.length === 3) grid.classList.add("three");
+    for (const p of knobs) {
+      const k = knob({ spec: p, value: fxState(f.id).params[p.id], color, onChange: (v) => setParam(f.id, p.id, v) });
+      ui.knobs.set(`${f.id}.${p.id}`, k);
+      grid.appendChild(k.el);
+    }
+    for (const p of f.params.filter((p) => p.choices.length)) {
+      const box = h("div", "pedal-choice");
+      const segEl = h("div", "seg");
+      box.appendChild(segEl);
+      grid.after(box);
+      const s = seg(segEl, p.choices.map((c, i) => [i, c]), (v) => {
+        setParam(f.id, p.id, v);
+        s.set(v);
+      });
+      ui.segs.set(`${f.id}.${p.id}`, s);
+    }
+    const toggle = () => setEnabled(f.id, !fxState(f.id).enabled);
+    el.querySelector(".footswitch").addEventListener("click", toggle);
+    el.querySelector(".pedal-led").addEventListener("click", toggle);
+    ui.pedals.set(f.id, el);
+    wrap.appendChild(el);
+  }
+
+  // Molette verticale → défilement horizontal du pedalboard (hors potards).
+  $("pedals-scroll").addEventListener("wheel", (e) => {
+    if (e.target.closest(".knob")) return;
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+      e.preventDefault();
+      $("pedals-scroll").scrollLeft += e.deltaY;
+    }
+  }, { passive: false });
+}
+
+function syncPedal(id) {
+  const el = ui.pedals.get(id);
+  if (el) el.classList.toggle("on", fxState(id).enabled);
+}
+
+function syncTabs() {
+  for (const b of $("tabs").children) {
+    const cat = b.dataset.cat;
+    b.classList.toggle("on", cat === currentTab);
+    const active = S.catalog.fx.filter(
+      (f) => f.id !== "amp" && f.id !== "cab" && (cat === "all" || f.category === cat) && fxState(f.id).enabled,
+    ).length;
+    b.querySelector(".count").textContent = active ? active : "";
+  }
+  for (const [id, el] of ui.pedals) {
+    el.classList.toggle("hidden", currentTab !== "all" && fxDef(id).category !== currentTab);
+  }
+}
+
+// --------------------------------------------------------------- réglages audio
+
+const RATES = [44100, 48000, 96000];
+const BUFFERS = [null, 64, 128, 256, 512, 1024];
+
+function buildSettings() {
+  $("close-settings").addEventListener("click", () => ($("settings").hidden = true));
+  $("settings").addEventListener("click", (e) => {
+    if (e.target === $("settings")) $("settings").hidden = true;
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      $("settings").hidden = true;
+      $("skin-pop").hidden = true;
+    }
+  });
+  const push = () =>
+    send({
+      type: "audio_config",
+      input: S.audio.input,
+      output: S.audio.output,
+      channel: S.audio.channel,
+      sample_rate: S.audio.sample_rate,
+      buffer: S.audio.buffer,
+    });
+  $("in-device").addEventListener("change", (e) => {
+    S.audio.input = +e.target.value;
+    push();
+  });
+  $("out-device").addEventListener("change", (e) => {
+    S.audio.output = +e.target.value;
+    push();
+  });
+  ui.channel = seg($("in-channel"), [[0, "Entrée 1 (G)"], [1, "Entrée 2 (D)"]], (v) => {
+    S.audio.channel = v;
+    push();
+    syncSettings();
+  });
+  ui.rate = seg($("sample-rate"), RATES.map((r) => [r, `${r / 1000} kHz`]), (v) => {
+    S.audio.sample_rate = v;
+    push();
+    syncSettings();
+  });
+  ui.buffer = seg($("buffer-size"), BUFFERS.map((b) => [b, b ?? "auto"]), (v) => {
+    S.audio.buffer = v;
+    push();
+    syncSettings();
+  });
+  $("refresh-devices").addEventListener("click", () => send({ type: "refresh_devices" }));
+  $("modal-power").addEventListener("click", () => send({ type: S.audio.running ? "stop" : "start" }));
+}
+
+function fillSelect(sel, names, current) {
+  sel.innerHTML = "";
+  if (current == null) sel.appendChild(h("option", "", "— choisir —"));
+  names.forEach((n, i) => {
+    const o = h("option", "", "");
+    o.value = i;
+    o.textContent = n;
+    o.selected = i === current;
+    sel.appendChild(o);
+  });
+}
+
+function syncSettings() {
+  const a = S.audio;
+  fillSelect($("in-device"), a.inputs, a.input);
+  fillSelect($("out-device"), a.outputs, a.output);
+  ui.channel.set(a.channel);
+  ui.rate.set(a.sample_rate);
+  ui.buffer.set(a.buffer);
+  const st = $("modal-status");
+  st.className = "modal-status";
+  if (a.error) {
+    st.textContent = a.error;
+    st.classList.add("err");
+  } else if (a.running) {
+    st.textContent = `Son en marche — ${a.status}`;
+    st.classList.add("ok");
+  } else {
+    st.textContent = "Son arrêté.";
+  }
+  const p = $("modal-power");
+  p.textContent = a.running ? "Arrêter" : "Démarrer";
+  p.className = `pill-btn ${a.running ? "danger" : "primary"}`;
+}
+
+// =============================================================================
+// Synchronisation complète (après un changement d'état côté Rust)
+// =============================================================================
+
+function syncPreset() {
+  const st = S.catalog.styles.find((s) => s.id === S.style);
+  $("preset-name").textContent = st ? st.name : "Personnalisé";
+  const same = st && JSON.stringify(st.settings.fx) === JSON.stringify(S.settings.fx);
+  $("preset-mod").hidden = !st || same;
+}
+
+function syncStatus() {
+  const a = S.audio;
+  const el = $("status");
+  el.classList.toggle("running", a.running);
+  el.classList.toggle("error", !!a.error && !a.running);
+  $("status-text").textContent = a.running ? a.status : a.error ? "Erreur audio" : "Son arrêté";
+  el.title = a.error || "";
+  $("power").classList.toggle("on", a.running);
+}
+
+function syncAll() {
+  for (const [key, k] of ui.knobs) {
+    const [fx, p] = key.split(".");
+    k.set(fxState(fx).params[p]);
+  }
+  for (const [key, s] of ui.segs) {
+    const [fx, p] = key.split(".");
+    s.set(Math.round(fxState(fx).params[p]));
+  }
+  for (const id of ui.pedals.keys()) syncPedal(id);
+  ui.faderIn.set(S.settings.input_gain_db);
+  ui.faderOut.set(S.settings.output_gain_db);
+  ui.quality.set(S.settings.oversampling);
+  if (S.style) drum.show(S.style);
+  metro.on = S.metronome.on;
+  metro.bpm = Math.round(S.metronome.bpm);
+  metro.volume = S.metronome.volume;
+  syncMetro();
+  syncAmp();
+  syncChain();
+  syncTabs();
+  syncPreset();
+  syncSettings();
+  syncStatus();
+}
+
+// =============================================================================
+// Vu-mètres, accordeur, métronome (~30 fois par seconde)
+// =============================================================================
+
+const meters = { in: 0, out: 0 };
+const toLevel = (peak) => clamp((20 * Math.log10(Math.max(peak, 1e-6)) + 60) / 60, 0, 1);
+
+function onMeters(m) {
+  meters.in = Math.max(toLevel(m.in), meters.in * 0.86);
+  meters.out = Math.max(toLevel(m.out), meters.out * 0.86);
+  $("mm-in").style.setProperty("--v", meters.in.toFixed(3));
+  $("mm-out").style.setProperty("--v", meters.out.toFixed(3));
+  ui.faderIn?.level(meters.in);
+  ui.faderOut?.level(meters.out);
+  // « Rage » : les skins peuvent réagir au volume joué (--rage de 0 à 1).
+  // 0 sous -9 dBFS (jeu normal), 1 à -1 dBFS (grosses attaques).
+  const outDb = meters.out * 60 - 60;
+  const rage = clamp((outDb + 9) / 8, 0, 1);
+  const root = document.documentElement;
+  root.style.setProperty("--rage", rage.toFixed(3));
+  root.classList.toggle("rage", rage > 0.7);
+  updateTuner(m.tuner);
+  if (m.tick !== metro.lastTick) {
+    if (metro.lastTick !== null && metro.on) flashBeat(m.beat);
+    metro.lastTick = m.tick;
+  }
+}
+
+// =============================================================================
+// Mode maquette (ouverture directe dans un navigateur, sans Rust)
+// =============================================================================
+
+const mock = {
+  send(msg) {
+    console.debug("[maquette] →", msg);
+    if (msg.type === "start") Object.assign(S.audio, { running: true, status: "48 kHz · buffer auto · ~30 ms", error: null });
+    if (msg.type === "stop") S.audio.running = false;
+    if (msg.type === "start" || msg.type === "stop") syncAll();
+  },
+  run() {
+    let t = 0, tick = 0;
+    setInterval(() => {
+      t += 0.033;
+      const playing = Math.sin(t * 1.3) > -0.3;
+      if (metro.on && Math.floor(t * metro.bpm / 60) !== tick) tick = Math.floor(t * metro.bpm / 60);
+      receive({
+        type: "meters",
+        in: playing ? 0.25 + 0.15 * Math.random() : 0.01,
+        out: playing ? 0.35 + 0.2 * Math.random() : 0.01,
+        tuner: playing ? { note: "E", octave: 1, cents: 8 * Math.sin(t * 0.7), hz: 41.2 } : null,
+        beat: tick % 4,
+        tick,
+        underruns: 0,
+      });
+    }, 33);
+  },
+};
+
+function boot() {
+  if (window.ipc) {
+    send({ type: "ready" });
+    return;
+  }
+  const s = document.createElement("script");
+  s.src = "dev-mock.js";
+  s.onload = () => {
+    receive(window.OR_MOCK_STATE);
+    mock.run();
+  };
+  s.onerror = () => console.warn("dev-mock.js absent : lance `openragnarock --dump-ui-mock app/ui/dev-mock.js`");
+  document.head.appendChild(s);
+}
+
+boot();

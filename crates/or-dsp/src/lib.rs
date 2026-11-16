@@ -22,6 +22,7 @@ pub mod fx;
 pub mod gate;
 pub mod oversampling;
 pub mod styles;
+pub mod tuner;
 
 /// Interface commune de tous les blocs DSP.
 pub trait Processor {

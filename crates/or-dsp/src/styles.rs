@@ -113,6 +113,21 @@ pub const STYLES: &[Style] = &[
         },
     },
     Style {
+        id: "thrash",
+        name: "Thrash Metal",
+        description: "Distorsion serrée et mordante, médiums creusés, gate rapide",
+        color: [0xd3, 0x2f, 0x2f],
+        build: || {
+            let mut s = base();
+            s.enable(Gate, &[("threshold", -48.0), ("release", 30.0)]);
+            s.enable(Compressor, &[("threshold", -26.0), ("ratio", 5.0), ("attack", 2.0), ("release", 90.0), ("makeup", 5.0)]);
+            s.enable(Thrash, &[("gain", 7.5), ("tight", 180.0), ("mid", -6.0), ("presence", 4.0), ("level", -8.0), ("blend", 0.45)]);
+            s.enable(Amp, &[("drive", 2.5), ("blend", 0.3), ("bass", 3.0), ("mid", -3.0), ("treble", 3.0), ("volume", -3.0)]);
+            s.enable(Cab, &[("model", 0.0), ("bright", 0.7)]);
+            s
+        },
+    },
+    Style {
         id: "djent",
         name: "Djent",
         description: "Ultra serré, claquant, moderne",

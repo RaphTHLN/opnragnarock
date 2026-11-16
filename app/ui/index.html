@@ -1,0 +1,174 @@
+﻿<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OpenRagnarock</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="skins.css">
+</head>
+<body>
+  <!-- Filtres SVG utilisables par les skins (ex. filter: url(#f-rough)). -->
+  <svg class="svg-defs" width="0" height="0" aria-hidden="true">
+    <filter id="f-rough" x="-5%" y="-20%" width="110%" height="140%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.07" numOctaves="2" seed="13" result="noise"/>
+      <feDisplacementMap in="SourceGraphic" in2="noise" scale="5" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <filter id="f-shred" x="-5%" y="-30%" width="110%" height="160%">
+      <feTurbulence type="turbulence" baseFrequency="0.02 0.25" numOctaves="2" seed="666" result="noise"/>
+      <feDisplacementMap in="SourceGraphic" in2="noise" scale="9" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+  </svg>
+
+  <div id="app">
+    <!-- ============================================================ barre du haut -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-rune">ᚠ</span>
+        <span class="brand-word">OPEN<b>RAGNAROCK</b></span>
+      </div>
+
+      <div class="preset">
+        <button class="icon-btn" id="prev-style" title="Style précédent">
+          <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+        </button>
+        <div class="preset-display">
+          <span class="preset-kicker">STYLE</span>
+          <strong id="preset-name">—</strong>
+          <button class="preset-mod" id="preset-mod" title="Revenir au style d'origine" hidden>modifié · rétablir</button>
+        </div>
+        <button class="icon-btn" id="next-style" title="Style suivant">
+          <svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>
+        </button>
+      </div>
+
+      <div class="top-right">
+        <div class="mini-meters">
+          <div class="mini-meter"><span>IN</span><i id="mm-in"></i></div>
+          <div class="mini-meter"><span>OUT</span><i id="mm-out"></i></div>
+        </div>
+        <div class="status" id="status"><span class="dot"></span><span id="status-text">Son arrêté</span></div>
+        <button class="power" id="power" title="Démarrer / arrêter le son">
+          <svg viewBox="0 0 24 24"><path d="M12 3v8"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/></svg>
+        </button>
+        <div class="skin-menu">
+          <button class="icon-btn" id="open-skins" title="Skins">
+            <svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.8-.8 1.8-1.8 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-1 .8-1.8 1.8-1.8H17a4 4 0 0 0 4-4c0-4.4-4-8-9-8z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10.5" cy="7" r="1.2"/><circle cx="15.5" cy="7.5" r="1.2"/></svg>
+          </button>
+          <div class="skin-pop" id="skin-pop" hidden>
+            <div class="skin-pop-title">SKINS</div>
+            <div id="skin-list"></div>
+          </div>
+        </div>
+        <button class="icon-btn" id="open-settings" title="Réglages audio">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main>
+      <!-- ========================================================== console vitrée -->
+      <section class="console">
+        <div class="fader" id="fader-in"></div>
+
+        <div class="glass">
+          <div class="glass-col">
+            <div class="widget tuner" id="tuner">
+              <div class="widget-title">ACCORDEUR</div>
+              <svg class="tuner-gauge" viewBox="0 0 200 110">
+                <g id="tuner-ticks"></g>
+                <path class="tuner-zone" d="M 91.3 18.4 A 82 82 0 0 1 108.7 18.4"/>
+                <line id="tuner-needle" x1="100" y1="100" x2="100" y2="26"/>
+                <circle cx="100" cy="100" r="5" class="tuner-hub"/>
+              </svg>
+              <div class="tuner-readout">
+                <span class="tuner-note" id="tuner-note">–</span><sub id="tuner-oct"></sub>
+              </div>
+              <div class="tuner-hz" id="tuner-hz">joue une corde</div>
+            </div>
+
+            <div class="widget metro" id="metro">
+              <div class="widget-title">MÉTRONOME</div>
+              <div class="metro-main">
+                <button class="round-btn" id="metro-minus" title="-1 BPM">−</button>
+                <div class="metro-bpm" id="metro-bpm" title="Glisser pour changer le tempo">100</div>
+                <button class="round-btn" id="metro-plus" title="+1 BPM">+</button>
+              </div>
+              <div class="metro-beats" id="metro-beats"><i></i><i></i><i></i><i></i></div>
+              <div class="metro-actions">
+                <button class="pill-btn" id="metro-play">
+                  <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><span>Jouer</span>
+                </button>
+                <button class="pill-btn" id="metro-tap">Tap</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="drum-zone">
+            <div class="drum" id="drum">
+              <div class="drum-cyl" id="drum-cyl"></div>
+              <div class="drum-lens"></div>
+            </div>
+            <div class="drum-desc" id="drum-desc"></div>
+          </div>
+
+          <div class="glass-col">
+            <div class="widget chain" id="chain">
+              <div class="widget-title">CHAÎNE DU SIGNAL <span id="chain-count"></span></div>
+              <div class="chain-flow" id="chain-flow"></div>
+              <div class="chain-actions">
+                <button class="pill-btn" id="all-off">Tout couper</button>
+                <div class="seg" id="quality" title="Qualité de la saturation (oversampling)"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="fader" id="fader-out"></div>
+      </section>
+
+      <!-- Décor optionnel des skins (chaînes qui suspendent l'ampli…). -->
+      <div class="skin-chains" aria-hidden="true"><i></i><i></i></div>
+
+      <!-- ========================================================== tête d'ampli -->
+      <section class="amp" id="amp"></section>
+
+      <!-- ========================================================== pedalboard -->
+      <section class="board">
+        <nav class="tabs" id="tabs"></nav>
+        <div class="pedals-scroll" id="pedals-scroll">
+          <div class="pedals" id="pedals"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Calque plein écran des skins (fissures, vignettage, pulsation). -->
+  <div class="skin-overlay" aria-hidden="true"></div>
+
+  <!-- ============================================================ réglages audio -->
+  <div class="modal" id="settings" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>Réglages audio</h2>
+        <button class="icon-btn" id="close-settings" title="Fermer">
+          <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <label class="field"><span>Entrée</span><select id="in-device"></select></label>
+      <label class="field"><span>Canal de la basse</span><div class="seg" id="in-channel"></div></label>
+      <label class="field"><span>Sortie</span><select id="out-device"></select></label>
+      <label class="field"><span>Fréquence</span><div class="seg" id="sample-rate"></div></label>
+      <label class="field"><span>Buffer</span><div class="seg" id="buffer-size"></div></label>
+      <div class="modal-status" id="modal-status"></div>
+      <div class="modal-actions">
+        <button class="pill-btn" id="refresh-devices">Actualiser la liste</button>
+        <button class="pill-btn primary" id="modal-power">Démarrer</button>
+      </div>
+      <p class="hint">Branche ta basse sur l'entrée 1 et écoute au casque pour éviter le larsen.</p>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
