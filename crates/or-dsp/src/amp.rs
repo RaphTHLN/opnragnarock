@@ -111,7 +111,9 @@ impl Processor for Fenrir {
     }
 
     fn reset(&mut self) {
-        for f in [&mut self.hp, &mut self.pre_emphasis, &mut self.post_lp, &mut self.bass, &mut self.mid, &mut self.treble] {
+        for f in
+            [&mut self.hp, &mut self.pre_emphasis, &mut self.post_lp, &mut self.bass, &mut self.mid, &mut self.treble]
+        {
             f.reset();
         }
         self.oversampler.reset();

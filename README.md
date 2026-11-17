@@ -1,61 +1,153 @@
-# OpenRagnarock
+<p align="center">
+  <img src="docs/images/banner.png" alt="OpenRagnarock — simulateur d'ampli basse libre" width="100%">
+</p>
 
-Simulateur d'ampli **basse** open source écrit en Rust (VST3, CLAP et application autonome).
-Licence GPLv3.
+<p align="center">
+  <a href="https://github.com/OWNER/OpenRagnarock/actions/workflows/ci.yml"><img src="https://github.com/OWNER/OpenRagnarock/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/OWNER/OpenRagnarock/releases/latest"><img src="https://img.shields.io/github/v/release/OWNER/OpenRagnarock?include_prereleases&label=t%C3%A9l%C3%A9charger" alt="Dernière version"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-GPL--3.0-blue" alt="Licence GPL-3.0"></a>
+  <img src="https://img.shields.io/badge/Rust-100%25-orange?logo=rust" alt="Rust">
+  <img src="https://img.shields.io/badge/Windows-x64-0078d4?logo=windows" alt="Windows x64">
+</p>
 
-> État : **v0.1 en cours**.
-> - **18 effets** : gate, compresseur, octaver, auto-wah, pitch shift, detune, drive, **thrash**, ampli **Fenrir**, baffle, EQ 5 bandes, bitcrusher, chorus, flanger, phaser, trémolo, delay, reverb.
-> - **5 skins** : Fenrir, Cyberpunk, Tweed 59, Inferno, Insanity (black metal, réagit au volume joué).
-> - **Application autonome**, avec une interface web (HTML/CSS/JS dans une WebView native) :
->   - console vitrée : accordeur, métronome, roue 3D de 12 styles, chaîne du signal ;
->   - tête d'ampli Fenrir et pedalboard ;
->   - réglages sauvegardés automatiquement.
-> - **Plugin VST3/CLAP** : tous les réglages sont automatisables.
->
-> Voir [SPEC.md](SPEC.md) pour le catalogue et la feuille de route.
+**OpenRagnarock** est un simulateur d'ampli basse et un pedalboard complet, **libre et gratuit**.
+Il fonctionne en application autonome (tu branches ta basse sur ta carte son et tu joues) ou comme plugin **VST3 / CLAP** dans ton logiciel de MAO.
+Le son est entièrement écrit en **Rust** ; l'interface est une page web affichée par une WebView native.
 
-## Prérequis (Windows)
+> *English: OpenRagnarock is a free and open source bass amp simulator and pedalboard written in Rust — standalone app and VST3/CLAP plugin. The UI and docs are in French for now; contributions in English are welcome.*
 
-1. **Rust** via [rustup](https://rustup.rs) :
-   ```powershell
-   winget install Rustlang.Rustup
-   ```
-2. **Visual Studio Build Tools** avec la charge de travail « Développement Desktop en C++ ».
-   Rust en a besoin pour l'éditeur de liens MSVC.
+<p align="center">
+  <img src="docs/images/skin-fenrir.png" alt="Interface d'OpenRagnarock : console, ampli Fenrir et pedalboard" width="100%">
+</p>
 
-## Compiler et lancer
+## Fonctionnalités
 
-```powershell
-# Tests du DSP
-cargo test -p or-dsp
+- 🎛️ **Roue de 12 styles prêts à jouer** : tu choisis un style, l'appli règle toute la chaîne. Tu retouches ensuite ce que tu veux.
+- 🔥 **Ampli Fenrir** : préampli à lampe simulé, *blend* clair/saturé (indispensable en basse), égaliseur 3 bandes, simulation de baffle 4x10 / 8x10 / 1x15.
+- 🧩 **18 effets** : dynamique, saturation, filtres, pitch, modulation, espace (détail plus bas).
+- 🎯 **Accordeur** précis jusqu'au Si grave des basses 5 cordes.
+- ⏱️ **Métronome**, avec tap tempo et temps fort accentué.
+- 🎨 **5 skins** : du cuivre vintage au black metal.
+- 🌌 **Visualiseur** : après une minute sans toucher à la souris ni au clavier, l'écran se transforme en visualiseur qui réagit à ton jeu (spectre, forme d'onde, étincelles sur les attaques). Il s'ouvre aussi avec la touche **V** et se ferme au moindre mouvement.
+- 💾 **Réglages sauvegardés** automatiquement.
+- 🔌 **Plugin VST3 et CLAP** : tous les réglages sont automatisables (plus de 80 paramètres).
+- ⚡ **Léger** : les 18 effets actifs consomment moins de 5 % d'un cœur CPU.
 
-# Application autonome (interface graphique : choix entrée/sortie + réglages)
-cargo run -p openragnarock-app --release
-# → ou directement : target\release\openragnarock.exe
+## Télécharger
 
-# Test matériel du moteur audio (nécessite une carte son « USB »)
-cargo test -p openragnarock-app --release -- --ignored --nocapture
+Les versions Windows sont générées automatiquement à chaque mise à jour de la branche `main`. Elles sont disponibles dans les **[Releases](https://github.com/OWNER/OpenRagnarock/releases/latest)** :
 
-# Plugins VST3 + CLAP → target/bundled/
-cargo xtask bundle openragnarock --release
+| Fichier | Contenu |
+|---|---|
+| `OpenRagnarock-x.y.z.exe` | L'application seule : télécharge et lance, rien à installer. |
+| `OpenRagnarock-x.y.z-windows-x64.zip` | L'application et les plugins VST3 / CLAP (voir `LISEZMOI.txt`). |
+| `SHA256SUMS.txt` | Les sommes de contrôle pour vérifier les téléchargements. |
+
+**Premier lancement**
+1. Ouvre les réglages audio (⚙) et choisis l'entrée de ta carte son, ainsi que le canal où ta basse est branchée.
+2. Choisis la sortie (casque conseillé), puis clique sur ▶.
+
+L'application nécessite le runtime **Microsoft WebView2**, déjà présent sur Windows 10 et 11 à jour.
+
+**Plugins** : copie `OpenRagnarock.vst3` dans `C:\Program Files\Common Files\VST3\` et `OpenRagnarock.clap` dans `C:\Program Files\Common Files\CLAP\`, puis relance la détection des plugins dans ton logiciel.
+
+## Skins
+
+<p align="center">
+  <img src="docs/images/skins.png" alt="Les 5 skins : Fenrir, Cyberpunk, Tweed 59, Inferno, Insanity" width="100%">
+</p>
+
+Le skin **Insanity** réagit à ton jeu : l'écran rougit quand tu joues fort, et l'ampli tremble sur les grosses attaques.
+
+## Visualiseur
+
+<p align="center">
+  <img src="docs/images/visualizer.png" alt="Visualiseur : spectre circulaire, oscilloscope et étincelles" width="100%">
+</p>
+
+Le spectre est calculé en Rust (FFT) à partir du son qui sort de la chaîne, effets compris. Les couleurs suivent le skin actif.
+
+## Les effets
+
+| Famille | Effets |
+|---|---|
+| Dynamique | Noise Gate · Compresseur |
+| Saturation | Drive (crunch / overdrive / fuzz) · **Thrash** (métal haut gain, deux étages) · Bitcrusher · Ampli **Fenrir** |
+| Filtres | Auto-Wah (filtre d'enveloppe) · EQ 5 bandes · Baffle |
+| Pitch | Octaver (sub -1 / +1) · Pitch Shift (±2 octaves) · Detune |
+| Modulation | Chorus · Flanger · Phaser · Trémolo |
+| Espace | Delay (façon bande) · Reverb |
+
+Plusieurs effets sont pensés **pour la basse** :
+- le chorus et la reverb laissent les graves intacts ;
+- le drive et le Thrash ont un *blend* pour garder la fondamentale propre ;
+- le pitch shift se cale sur la note jouée pour une octave propre.
+
+**Styles** : Clean, Funk Slap, Motown, Rock, Punk, Metal, Thrash Metal, Djent, Reggae / Dub, Synth Bass, Fuzz Doom, Jazz, Ambient.
+
+## Comment ça marche
+
+```mermaid
+flowchart LR
+    IN([Basse]) --> CARD[Carte son]
+    CARD --> ENGINE
+
+    subgraph ENGINE [Moteur audio Rust]
+        direction LR
+        G[Gate] --> C[Compresseur] --> FX[Pitch, filtres, saturation] --> AMP[Ampli Fenrir] --> CAB[Baffle] --> MOD[Modulation, delay, reverb]
+    end
+
+    ENGINE --> OUT([Casque / enceintes])
+    UI[Interface web<br/>HTML, CSS, JS] <-- JSON --> ENGINE
 ```
-
-Pour l'installer, copier `target/bundled/OpenRagnarock.vst3` dans `C:\Program Files\Common Files\VST3\`
-et `OpenRagnarock.clap` dans `C:\Program Files\Common Files\CLAP\`.
-
-## Structure
 
 | Dossier | Rôle |
 |---|---|
-| `crates/or-dsp` | DSP pur : catalogue d'effets (`fx/`), ampli Fenrir, chaîne, styles. Sans dépendance, testé avec `cargo test`. |
-| `plugin` | Plugin VST3/CLAP (nih-plug). |
-| `app` | Application autonome : moteur audio (cpal), pont JSON Rust ↔ interface web (wry/WebView2). |
-| `app/ui` | Interface : `index.html`, `style.css`, `app.js` (sans framework ni étape de build). |
+| [`crates/or-dsp`](crates/or-dsp) | Tout le traitement du son : catalogue d'effets, ampli, chaîne, styles, accordeur. Aucune dépendance, entièrement testé. |
+| [`plugin`](plugin) | Plugin VST3 / CLAP (via [nih-plug](https://github.com/robbert-vdh/nih-plug)). Les paramètres sont générés depuis le catalogue. |
+| [`app`](app) | Application autonome : moteur audio temps réel ([cpal](https://github.com/RustAudio/cpal)) et pont vers l'interface ([wry](https://github.com/tauri-apps/wry)). |
+| [`app/ui`](app/ui) | Interface : HTML, CSS et JavaScript, sans framework ni étape de build. |
+| [`SPEC.md`](SPEC.md) | Document de conception et feuille de route. |
 
-## Travailler sur l'interface
+**Ajouter un effet** demande deux étapes :
+1. Écrire une structure Rust qui implémente le trait `Effect`.
+2. L'ajouter à la liste `fx_kinds!`.
 
-L'interface est entièrement générée à partir du catalogue d'effets envoyé par Rust.
+Le potard dans l'interface, la pédale, le paramètre du plugin et la sauvegarde sont alors générés automatiquement.
 
-- **Dans l'application** : lancer avec `OPENRAGNAROCK_UI_DIR=app/ui`. Les fichiers sont alors lus depuis le disque, et il suffit d'appuyer sur F5 pour recharger. Les outils de développement (F12) sont actifs en build debug.
-- **Dans un navigateur, sans Rust** : générer d'abord l'état factice avec `target\release\openragnarock.exe --dump-ui-mock app/ui/dev-mock.js`, puis servir le dossier avec `python -m http.server -d app/ui` et ouvrir `http://localhost:8000`.
-| `xtask` | Production des bundles de plugins. |
+## Compiler depuis les sources
+
+Prérequis (Windows) :
+- [Rust](https://rustup.rs) ;
+- les Visual Studio Build Tools avec la charge de travail « Développement Desktop en C++ ».
+
+```bash
+cargo test --workspace                     # tests
+cargo run -p openragnarock-app --release   # application autonome
+cargo xtask bundle openragnarock --release # plugins → target/bundled/
+powershell -File scripts/package.ps1       # archive de distribution → dist/
+```
+
+### Travailler sur l'interface
+
+- **Dans l'application**, avec rechargement à chaud :
+  ```bash
+  set OPENRAGNAROCK_UI_DIR=app/ui && cargo run -p openragnarock-app
+  ```
+  F5 recharge l'interface. F12 ouvre les outils de développement (en build debug).
+- **Dans un navigateur, sans Rust** :
+  ```bash
+  target\release\openragnarock.exe --dump-ui-mock app/ui/dev-mock.js
+  ```
+  Ouvre ensuite `app/ui/index.html?skin=cyber&style=thrash&demo=1`.
+- **Régénérer les images de ce README** : `powershell -File scripts/screenshots.ps1`.
+
+## Contribuer
+
+Les contributions sont les bienvenues : nouveaux effets, styles, skins, corrections ou traductions.
+Lis [CONTRIBUTING.md](CONTRIBUTING.md) pour démarrer.
+
+## Licence
+
+OpenRagnarock est distribué sous licence **[GPL-3.0-or-later](LICENSE)**.
+Tous les noms, visuels, styles et réglages sont originaux.

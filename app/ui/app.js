@@ -455,6 +455,7 @@ function buildSkins() {
 
 function buildTopbar() {
   setupSkinShapes();
+  setupVisualizer();
   buildSkins();
   $("prev-style").addEventListener("click", () => drum.step(-1, true));
   $("next-style").addEventListener("click", () => drum.step(1, true));
@@ -1056,10 +1057,236 @@ function onMeters(m) {
   root.style.setProperty("--rage", rage.toFixed(3));
   root.classList.toggle("rage", rage > 0.7);
   updateTuner(m.tuner);
+  if (viz.active) {
+    viz.data = m.viz || null;
+    viz.tuner = m.tuner;
+  }
   if (m.tick !== metro.lastTick) {
     if (metro.lastTick !== null && metro.on) flashBeat(m.beat);
     metro.lastTick = m.tick;
   }
+}
+
+// =============================================================================
+// Visualiseur : veille animée après une minute sans souris ni clavier
+// =============================================================================
+
+const VIZ_IDLE_MS = 60_000;
+const viz = {
+  active: false,
+  lastActivity: performance.now(),
+  shownAt: 0,
+  pointerAtShow: null,
+  data: null, // { bands, wave } envoyés par Rust
+  tuner: null,
+  bands: new Float32Array(64),
+  particles: [],
+  bassAvg: 0,
+  raf: 0,
+  colors: null,
+};
+
+function cssColor(name, fallback) {
+  const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return v || fallback;
+}
+
+/** Convertit une couleur CSS (#rgb, #rrggbb) en [r, g, b]. */
+function rgbOf(color) {
+  const c = document.createElement("canvas").getContext("2d");
+  c.fillStyle = color;
+  const hex = c.fillStyle; // normalisé en #rrggbb par le navigateur
+  return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+}
+
+function showViz() {
+  if (viz.active) return;
+  viz.active = true;
+  viz.shownAt = performance.now();
+  viz.pointerAtShow = null;
+  viz.colors = {
+    bg: rgbOf(cssColor("--bg", "#0b0d12")),
+    a: rgbOf(cssColor("--frost", "#6fd8ff")),
+    b: rgbOf(cssColor("--ember", "#ff7a3d")),
+    text: cssColor("--text", "#e9edf3"),
+  };
+  const st = S.catalog?.styles.find((s) => s.id === S.style);
+  $("viz-style").textContent = st ? st.name : "";
+  const el = $("viz");
+  el.hidden = false;
+  requestAnimationFrame(() => el.classList.add("on"));
+  send({ type: "visualizer", on: true });
+  viz.raf = requestAnimationFrame(drawViz);
+}
+
+function hideViz() {
+  if (!viz.active) return;
+  viz.active = false;
+  cancelAnimationFrame(viz.raf);
+  const el = $("viz");
+  el.classList.remove("on");
+  setTimeout(() => {
+    if (!viz.active) el.hidden = true;
+  }, 700);
+  viz.data = null;
+  send({ type: "visualizer", on: false });
+}
+
+function setupVisualizer() {
+  const activity = (e) => {
+    if (viz.active) {
+      // Petits tremblements de souris ignorés juste après l'apparition.
+      if (e.type === "pointermove") {
+        if (!viz.pointerAtShow) viz.pointerAtShow = [e.clientX, e.clientY];
+        const [x, y] = viz.pointerAtShow;
+        if (Math.hypot(e.clientX - x, e.clientY - y) < 12) return;
+      }
+      if (performance.now() - viz.shownAt < 400) return;
+      hideViz();
+    }
+    viz.lastActivity = performance.now();
+  };
+  for (const ev of ["pointermove", "pointerdown", "keydown", "wheel"]) {
+    window.addEventListener(ev, activity, { passive: true, capture: true });
+  }
+  // Touche V : lancer le visualiseur tout de suite.
+  window.addEventListener("keyup", (e) => {
+    if ((e.key === "v" || e.key === "V") && !e.target.closest("input, select, textarea")) showViz();
+  });
+  setInterval(() => {
+    const busy = !$("settings").hidden;
+    if (!viz.active && !busy && performance.now() - viz.lastActivity > VIZ_IDLE_MS) showViz();
+  }, 1000);
+}
+
+function drawViz(now) {
+  if (!viz.active) return;
+  viz.raf = requestAnimationFrame(drawViz);
+  const canvas = $("viz-canvas");
+  const dpr = window.devicePixelRatio || 1;
+  const W = Math.round(canvas.clientWidth * dpr);
+  const H = Math.round(canvas.clientHeight * dpr);
+  if (canvas.width !== W || canvas.height !== H) {
+    canvas.width = W;
+    canvas.height = H;
+  }
+  const ctx = canvas.getContext("2d");
+  const t = now / 1000;
+  const { bg, a, b } = viz.colors;
+  const n = viz.bands.length;
+
+  // 1. Spectre lissé (montée rapide, retombée douce). Sans son : respiration lente.
+  const target = viz.data?.bands;
+  for (let i = 0; i < n; i++) {
+    const goal = target ? target[i] ?? 0 : 0.12 + 0.08 * Math.sin(t * 0.8 + i * 0.35);
+    const cur = viz.bands[i];
+    viz.bands[i] = cur + (goal - cur) * (goal > cur ? 0.55 : 0.12);
+  }
+  const avg = (from, to) => {
+    let s = 0;
+    for (let i = from; i < to; i++) s += viz.bands[i];
+    return s / (to - from);
+  };
+  const bass = avg(0, 10);
+  const energy = avg(0, n);
+
+  // 2. Fond : traînées (on n'efface pas tout, l'image précédente s'estompe).
+  ctx.globalCompositeOperation = "source-over";
+  ctx.fillStyle = `rgba(${bg[0]},${bg[1]},${bg[2]},0.24)`;
+  ctx.fillRect(0, 0, W, H);
+
+  const cx = W / 2;
+  const cy = H / 2;
+  const m = Math.min(W, H);
+  const R = m * 0.16 * (1 + bass * 0.22);
+  const mix = (k) => `${Math.round(a[0] + (b[0] - a[0]) * k)},${Math.round(a[1] + (b[1] - a[1]) * k)},${Math.round(a[2] + (b[2] - a[2]) * k)}`;
+
+  // 3. Halo central qui pulse avec les basses.
+  const halo = ctx.createRadialGradient(cx, cy, R * 0.2, cx, cy, R * 2.6);
+  halo.addColorStop(0, `rgba(${mix(0.2)},${0.04 + bass * 0.14})`);
+  halo.addColorStop(1, `rgba(${mix(0.2)},0)`);
+  ctx.fillStyle = halo;
+  ctx.fillRect(0, 0, W, H);
+
+  // 4. Barres du spectre en couronne, symétriques gauche/droite, qui tournent lentement.
+  const rot = t * 0.06;
+  const barW = Math.max(2 * dpr, ((Math.PI * R) / n) * 0.55);
+  ctx.lineCap = "round";
+  ctx.lineWidth = barW;
+  ctx.shadowBlur = 10 * dpr;
+  for (let i = 0; i < n; i++) {
+    const v = viz.bands[i];
+    const len = 6 * dpr + Math.pow(v, 1.8) * m * 0.24;
+    const color = `rgba(${mix(i / n)},${0.3 + v * 0.6})`;
+    ctx.strokeStyle = color;
+    ctx.shadowColor = color;
+    for (const side of [1, -1]) {
+      const ang = rot - Math.PI / 2 + side * ((i + 0.5) / n) * Math.PI;
+      const c = Math.cos(ang);
+      const s = Math.sin(ang);
+      ctx.beginPath();
+      ctx.moveTo(cx + c * (R + 4 * dpr), cy + s * (R + 4 * dpr));
+      ctx.lineTo(cx + c * (R + len), cy + s * (R + len));
+      ctx.stroke();
+    }
+  }
+  ctx.shadowBlur = 0;
+
+  // 5. Anneau et oscilloscope circulaire (forme d'onde réelle quand le son tourne).
+  ctx.globalCompositeOperation = "source-over";
+  ctx.lineWidth = 2 * dpr;
+  ctx.strokeStyle = `rgba(${mix(0)},0.75)`;
+  ctx.beginPath();
+  ctx.arc(cx, cy, R, 0, Math.PI * 2);
+  ctx.stroke();
+  const wave = viz.data?.wave;
+  const pts = 180;
+  ctx.beginPath();
+  for (let k = 0; k <= pts; k++) {
+    const ang = (k / pts) * Math.PI * 2 - Math.PI / 2;
+    const w = wave?.length ? wave[Math.floor((k / pts) * (wave.length - 1))] : 0.04 * Math.sin(k * 0.25 + t * 2);
+    const r = R * 0.78 + clamp(w, -1, 1) * R * 0.32;
+    const x = cx + Math.cos(ang) * r;
+    const y = cy + Math.sin(ang) * r;
+    if (k === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.strokeStyle = `rgba(${mix(0.6)},${0.45 + energy * 0.5})`;
+  ctx.lineWidth = 1.6 * dpr;
+  ctx.stroke();
+
+  // 6. Étincelles projetées sur les attaques de basse.
+  if (bass > 0.3 && bass > viz.bassAvg * 1.25 && viz.particles.length < 400) {
+    const count = Math.round(10 + bass * 30);
+    for (let p = 0; p < count; p++) {
+      const ang = Math.random() * Math.PI * 2;
+      const speed = (2 + Math.random() * 6 * bass) * dpr;
+      viz.particles.push({
+        x: cx + Math.cos(ang) * R, y: cy + Math.sin(ang) * R,
+        vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed,
+        life: 1, k: Math.random(),
+      });
+    }
+  }
+  viz.bassAvg = viz.bassAvg * 0.94 + bass * 0.06;
+  ctx.globalCompositeOperation = "lighter";
+  viz.particles = viz.particles.filter((p) => p.life > 0);
+  for (const p of viz.particles) {
+    p.x += p.vx;
+    p.y += p.vy;
+    p.vx *= 0.985;
+    p.vy *= 0.985;
+    p.life -= 0.012;
+    ctx.fillStyle = `rgba(${mix(0.5 + p.k * 0.5)},${p.life})`;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, (1 + p.k * 2) * dpr, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalCompositeOperation = "source-over";
+
+  // 7. Note jouée au centre (accordeur).
+  const tn = viz.tuner;
+  $("viz-note").innerHTML = tn ? `${tn.note}<sub>${tn.octave}</sub>` : "";
 }
 
 // =============================================================================
@@ -1079,6 +1306,13 @@ const mock = {
       t += 0.033;
       const playing = Math.sin(t * 1.3) > -0.3;
       if (metro.on && Math.floor(t * metro.bpm / 60) !== tick) tick = Math.floor(t * metro.bpm / 60);
+      // Spectre factice : basses dominantes, attaques régulières (~ 2 par seconde).
+      const hit = Math.max(0, Math.sin(t * Math.PI * 2 * 1.1)) ** 8;
+      const fakeViz = viz.active && {
+        bands: Array.from({ length: 64 }, (_, i) =>
+          clamp(0.72 - (i / 64) * 0.5 + 0.1 * Math.sin(t * 3 + i * 0.45) + hit * (1 - i / 64) * 0.35 + 0.05 * Math.random(), 0, 1)),
+        wave: Array.from({ length: 160 }, (_, k) => 0.5 * (0.4 + hit) * Math.sin(k * 0.16 + t * 9) + 0.15 * Math.sin(k * 0.47)),
+      };
       receive({
         type: "meters",
         in: playing ? 0.25 + 0.15 * Math.random() : 0.01,
@@ -1087,6 +1321,7 @@ const mock = {
         beat: tick % 4,
         tick,
         underruns: 0,
+        viz: fakeViz || null,
       });
     }, 33);
   },
@@ -1097,11 +1332,19 @@ function boot() {
     send({ type: "ready" });
     return;
   }
+  // Paramètres d'URL du mode maquette (captures d'écran) :
+  // ?skin=cyber&style=thrash&demo=1
+  const params = new URLSearchParams(location.search);
   const s = document.createElement("script");
   s.src = "dev-mock.js";
   s.onload = () => {
-    receive(window.OR_MOCK_STATE);
+    const state = window.OR_MOCK_STATE;
+    if (params.has("skin")) state.skin = params.get("skin");
+    if (params.has("demo")) Object.assign(state.audio, { running: true, status: "48 kHz · buffer auto", error: null });
+    receive(state);
+    if (params.has("style")) selectStyle(params.get("style"));
     mock.run();
+    if (params.has("viz")) showViz();
   };
   s.onerror = () => console.warn("dev-mock.js absent : lance `openragnarock --dump-ui-mock app/ui/dev-mock.js`");
   document.head.appendChild(s);

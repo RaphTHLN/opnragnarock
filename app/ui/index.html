@@ -143,6 +143,16 @@
     </main>
   </div>
 
+  <!-- Visualiseur : s'affiche après 1 min sans souris ni clavier (ou touche V). -->
+  <div class="visualizer" id="viz" hidden>
+    <canvas id="viz-canvas"></canvas>
+    <div class="viz-center">
+      <div class="viz-note" id="viz-note"></div>
+      <div class="viz-style" id="viz-style"></div>
+    </div>
+    <div class="viz-hint">Bouge la souris pour revenir</div>
+  </div>
+
   <!-- Calque plein écran des skins (fissures, vignettage, pulsation). -->
   <div class="skin-overlay" aria-hidden="true"></div>
 

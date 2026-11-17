@@ -54,10 +54,12 @@ pub fn detect(x: &[f32], sample_rate: f32, min_hz: f32, max_hz: f32) -> Option<P
     let mut cmnd = vec![1.0f32; tau_max + 2];
     let mut running = 0.0f32;
     for tau in 1..=tau_max + 1 {
-        let d: f32 = (0..window).map(|j| {
-            let diff = x[j] - x[j + tau];
-            diff * diff
-        }).sum();
+        let d: f32 = (0..window)
+            .map(|j| {
+                let diff = x[j] - x[j + tau];
+                diff * diff
+            })
+            .sum();
         running += d;
         cmnd[tau] = if running > 0.0 { d * tau as f32 / running } else { 1.0 };
     }

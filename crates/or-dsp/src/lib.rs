@@ -21,6 +21,7 @@ pub mod filter;
 pub mod fx;
 pub mod gate;
 pub mod oversampling;
+pub mod spectrum;
 pub mod styles;
 pub mod tuner;
 

@@ -70,7 +70,14 @@ const fn knob(id: &'static str, name: &'static str, min: f32, max: f32, default:
     ParamSpec { id, name, min, max, default, unit, log: false, choices: &[] }
 }
 
-const fn log_knob(id: &'static str, name: &'static str, min: f32, max: f32, default: f32, unit: &'static str) -> ParamSpec {
+const fn log_knob(
+    id: &'static str,
+    name: &'static str,
+    min: f32,
+    max: f32,
+    default: f32,
+    unit: &'static str,
+) -> ParamSpec {
     ParamSpec { id, name, min, max, default, unit, log: true, choices: &[] }
 }
 
@@ -96,12 +103,12 @@ impl ParamSpec {
     /// Position 0..1 → valeur.
     pub fn denormalize(&self, n: f32) -> f32 {
         let n = n.clamp(0.0, 1.0);
-        let v = if self.log {
-            self.min * (self.max / self.min).powf(n)
+        let v = if self.log { self.min * (self.max / self.min).powf(n) } else { self.min + n * (self.max - self.min) };
+        if self.choices.is_empty() {
+            v
         } else {
-            self.min + n * (self.max - self.min)
-        };
-        if self.choices.is_empty() { v } else { v.round() }
+            v.round()
+        }
     }
 
     /// Texte affiché pour une valeur.

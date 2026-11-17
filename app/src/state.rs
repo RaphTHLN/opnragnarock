@@ -149,6 +149,10 @@ impl Default for Persisted {
 }
 
 fn config_path() -> Option<PathBuf> {
+    // Dossier de configuration alternatif (tests, captures d'écran…).
+    if let Some(dir) = std::env::var_os("OPENRAGNAROCK_CONFIG_DIR") {
+        return Some(PathBuf::from(dir).join("state.json"));
+    }
     let base = std::env::var_os("APPDATA")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))?;

@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use or_dsp::chain::ChainSettings;
 use or_dsp::fx::FxKind;
 use or_dsp::styles::STYLES;
-use or_dsp::tuner;
+use or_dsp::{spectrum, tuner};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -33,6 +33,48 @@ enum Msg {
     RefreshDevices,
     Metronome { on: bool, bpm: f32, volume: f32 },
     SetSkin { id: String },
+    Visualizer { on: bool },
+}
+
+/// Données du visualiseur : spectre et forme d'onde du son de sortie.
+#[derive(Default)]
+struct VizState {
+    on: bool,
+    buf: Vec<f32>,
+    analyzer: Option<(u32, spectrum::Analyzer)>,
+    bands: Vec<f32>,
+}
+
+const VIZ_FFT: usize = 2048;
+const VIZ_BANDS: usize = 64;
+const VIZ_WAVE: usize = 160;
+
+/// Arrondi à 3 décimales : allège le JSON envoyé 30 fois par seconde.
+fn r3(x: f32) -> f32 {
+    (x * 1000.0).round() / 1000.0
+}
+
+impl VizState {
+    fn payload(&mut self, engine: &mut Engine) -> Value {
+        while let Ok(s) = engine.viz_feed.pop() {
+            self.buf.push(s);
+        }
+        if self.buf.len() > VIZ_FFT {
+            self.buf.drain(..self.buf.len() - VIZ_FFT);
+        }
+        let rate = engine.sample_rate;
+        if self.analyzer.as_ref().is_none_or(|(r, _)| *r != rate) {
+            self.analyzer = Some((rate, spectrum::Analyzer::new(VIZ_FFT, rate as f32, VIZ_BANDS, 30.0, 16_000.0)));
+        }
+        let (_, analyzer) = self.analyzer.as_mut().expect("créé juste au-dessus");
+        analyzer.bands(&self.buf, &mut self.bands);
+
+        // Forme d'onde : les ~20 dernières ms, sous-échantillonnées.
+        let tail = &self.buf[self.buf.len().saturating_sub(1024)..];
+        let step = (tail.len() / VIZ_WAVE).max(1);
+        let wave: Vec<f32> = tail.iter().step_by(step).take(VIZ_WAVE).map(|&s| r3(s)).collect();
+        json!({ "bands": self.bands.iter().map(|&b| r3(b)).collect::<Vec<_>>(), "wave": wave })
+    }
 }
 
 /// Détection de hauteur pour l'accordeur, alimentée par le moteur.
@@ -95,6 +137,7 @@ pub struct Controller {
     ui_ready: bool,
     dirty_since: Option<Instant>,
     skin: String,
+    viz: VizState,
 }
 
 impl Controller {
@@ -127,6 +170,7 @@ impl Controller {
             ui_ready: false,
             dirty_since: None,
             skin: saved.skin.clone(),
+            viz: VizState::default(),
         };
         ctl.refresh_devices();
         // Restaure les périphériques choisis la dernière fois.
@@ -159,7 +203,11 @@ impl Controller {
             self.error = Some("Choisis une entrée et une sortie.".into());
             return;
         };
-        let cfg = EngineConfig { input_channel: self.input_channel, sample_rate: self.sample_rate, buffer_size: self.buffer_size };
+        let cfg = EngineConfig {
+            input_channel: self.input_channel,
+            sample_rate: self.sample_rate,
+            buffer_size: self.buffer_size,
+        };
         self.shared.underruns.store(0, Relaxed);
         match Engine::start(&self.inputs[i], &self.outputs[o], &cfg, self.shared.clone()) {
             Ok(engine) => {
@@ -246,6 +294,11 @@ impl Controller {
                 self.shared.metro_bpm.set(bpm.clamp(30.0, 300.0));
                 self.shared.metro_volume.set(volume.clamp(0.0, 1.0));
             }
+            Msg::Visualizer { on } => {
+                self.viz.on = on;
+                self.viz.buf.clear();
+                return Vec::new(); // rien à sauvegarder
+            }
             Msg::SetSkin { id } => {
                 // L'identifiant n'est utilisé que comme attribut CSS : on le filtre.
                 if !id.is_empty() && id.len() < 32 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
@@ -255,7 +308,11 @@ impl Controller {
         }
         self.shared.store(&self.settings);
         self.mark_dirty();
-        if send_state { vec![self.state_script()] } else { Vec::new() }
+        if send_state {
+            vec![self.state_script()]
+        } else {
+            Vec::new()
+        }
     }
 
     fn state_script(&self) -> String {
@@ -301,6 +358,10 @@ impl Controller {
         } else {
             self.tuner.last = None;
         }
+        let viz = match (self.viz.on, self.engine.as_mut()) {
+            (true, Some(engine)) => self.viz.payload(engine),
+            _ => Value::Null,
+        };
         let tuner: Value = match self.tuner.last {
             Some((n, hz)) => json!({ "note": n.name, "octave": n.octave, "cents": n.cents, "hz": hz }),
             None => Value::Null,
@@ -313,6 +374,7 @@ impl Controller {
             "beat": self.shared.metro_beat.load(Relaxed),
             "tick": self.shared.metro_tick.load(Relaxed),
             "underruns": self.shared.underruns.load(Relaxed),
+            "viz": viz,
         });
         Some(format!("window.OR && OR.receive({payload})"))
     }

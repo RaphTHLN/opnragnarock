@@ -58,9 +58,9 @@ impl Effect for EnvFilter {
         self.ic2 = 2.0 * v2 - self.ic2;
 
         let y = match self.mode {
-            0 => v2,                         // passe-bas
-            1 => v1 * self.k,                // passe-bande (normalisé)
-            _ => x - self.k * v1 - v2,       // passe-haut
+            0 => v2,                   // passe-bas
+            1 => v1 * self.k,          // passe-bande (normalisé)
+            _ => x - self.k * v1 - v2, // passe-haut
         };
         mix(x, y, self.mix)
     }

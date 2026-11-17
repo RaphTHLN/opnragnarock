@@ -1,0 +1,84 @@
+name: CI
+
+# - Pull requests : tests + build (pas de release).
+# - Push sur main : tests + build + release GitHub avec l'archive Windows.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Build & test (Windows)
+    runs-on: windows-latest
+    outputs:
+      version: ${{ steps.package.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Tests
+        run: cargo test --workspace --release --locked
+
+      - name: Application
+        run: cargo build -p openragnarock-app --release --locked
+
+      - name: Plugins VST3 / CLAP
+        run: cargo xtask bundle openragnarock --release
+
+      - name: Archive
+        id: package
+        shell: pwsh
+        run: ./scripts/package.ps1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openragnarock-windows
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    name: Release
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: openragnarock-windows
+          path: dist
+
+      - name: Publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          tag="v${VERSION}-build.${GITHUB_RUN_NUMBER}"
+          notes="Build automatique du commit ${GITHUB_SHA::7} sur main.
+
+          **Windows x64**
+          - \`OpenRagnarock-${VERSION}.exe\` : l'application seule, prête à lancer.
+          - \`OpenRagnarock-${VERSION}-windows-x64.zip\` : l'application + les plugins VST3 et CLAP (voir LISEZMOI.txt).
+          - \`SHA256SUMS.txt\` : sommes de contrôle."
+          gh release create "$tag" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "OpenRagnarock ${VERSION} (build ${GITHUB_RUN_NUMBER})" \
+            --notes "$notes" \
+            --latest

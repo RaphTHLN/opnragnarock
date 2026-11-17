@@ -7,10 +7,10 @@
 ## 1. Vision
 
 Un ampli utilisable au quotidien par son auteur et par n'importe qui, gratuit et libre.
-On vise le niveau d'un rack complet de type « Blobnarök » : amplis, effets, IR, presets et MIDI.
-On ne reprend rien de Blob Audio : ni noms, ni visuels, ni presets, ni IR.
+On vise un rack complet : amplis, effets, IR, presets et MIDI.
+Tous les noms, visuels, presets et IR sont originaux.
 
-**Interface** : une interface web (HTML/CSS/JS) affichée par une WebView native (wry, qui utilise WebView2 sous Windows). Elle reprend le principe « choisis ton style, l'appli s'occupe de tout ». Le design est original : on ne reprend aucun visuel de Blob Audio.
+**Interface** : une interface web (HTML/CSS/JS) affichée par une WebView native (wry, qui utilise WebView2 sous Windows), sur le principe « choisis ton style, l'appli s'occupe de tout ».
 
 Le thème s'appelle « Fenrir » : cuir noir, cuivre patiné, verre fumé et lueur de givre, avec la rune ᚠ. L'écran s'organise de haut en bas :
 - **Barre du haut** : navigation entre les styles, vu-mètres, bouton marche/arrêt du son, réglages audio.

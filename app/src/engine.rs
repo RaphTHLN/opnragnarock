@@ -68,6 +68,15 @@ pub struct Engine {
     pub sample_rate: u32,
     /// Copie du signal d'entrée pour l'accordeur (lue par le thread UI).
     pub tuner_feed: rtrb::Consumer<f32>,
+    /// Copie du signal de sortie (après effets) pour le visualiseur.
+    pub viz_feed: rtrb::Consumer<f32>,
+}
+
+/// Ce dont le callback de sortie a besoin.
+struct OutputState {
+    input: rtrb::Consumer<f32>,
+    chain: Chain,
+    viz: rtrb::Producer<f32>,
 }
 
 /// Choisit une configuration supportée à la fréquence demandée.
@@ -106,9 +115,12 @@ impl Engine {
             rate,
             cfg.input_channel as u16 + 1,
         )
-        .ok_or_else(|| anyhow!("« {} » ne supporte pas {rate} Hz avec ≥ {} canal(aux)", input.name, cfg.input_channel + 1))?;
-        let out_range = pick_config(output.device.supported_output_configs().context("lecture des formats de sortie")?, rate, 1)
-            .ok_or_else(|| anyhow!("« {} » ne supporte pas {rate} Hz", output.name))?;
+        .ok_or_else(|| {
+            anyhow!("« {} » ne supporte pas {rate} Hz avec ≥ {} canal(aux)", input.name, cfg.input_channel + 1)
+        })?;
+        let out_range =
+            pick_config(output.device.supported_output_configs().context("lecture des formats de sortie")?, rate, 1)
+                .ok_or_else(|| anyhow!("« {} » ne supporte pas {rate} Hz", output.name))?;
 
         let in_buf = buffer_size_for(&in_range, cfg.buffer_size);
         let out_buf = buffer_size_for(&out_range, cfg.buffer_size);
@@ -128,6 +140,7 @@ impl Engine {
             let _ = producer.push(0.0);
         }
         let (tuner_producer, tuner_feed) = rtrb::RingBuffer::<f32>::new(rate as usize / 2);
+        let (viz_producer, viz_feed) = rtrb::RingBuffer::<f32>::new(rate as usize / 2);
 
         let mut chain = Chain::default();
         chain.set_settings(&shared.load());
@@ -135,7 +148,8 @@ impl Engine {
 
         let sinks = InputSinks { main: producer, tuner: tuner_producer };
         let input_stream = build_input(&input.device, &in_cfg, in_buf, cfg.input_channel, sinks, shared.clone())?;
-        let output_stream = build_output(&output.device, &out_cfg, out_buf, consumer, chain, prefill, shared)?;
+        let sinks = OutputState { input: consumer, chain, viz: viz_producer };
+        let output_stream = build_output(&output.device, &out_cfg, out_buf, sinks, prefill, shared)?;
 
         input_stream.play().context("démarrage du flux d'entrée")?;
         output_stream.play().context("démarrage du flux de sortie")?;
@@ -152,7 +166,7 @@ impl Engine {
             (prefill + 2 * period) as f32 * 1000.0 / rate as f32,
         );
 
-        Ok(Self { _input: input_stream, _output: output_stream, description, sample_rate: rate, tuner_feed })
+        Ok(Self { _input: input_stream, _output: output_stream, description, sample_rate: rate, tuner_feed, viz_feed })
     }
 }
 
@@ -232,16 +246,15 @@ fn build_output(
     device: &Device,
     cfg: &SupportedStreamConfig,
     buf: BufferSize,
-    consumer: rtrb::Consumer<f32>,
-    chain: Chain,
+    state: OutputState,
     prefill: usize,
     shared: Arc<Shared>,
 ) -> Result<Stream> {
-    let mut state = Some((consumer, chain));
+    let mut state = Some(state);
     with_fallback(buf, |b| {
         let config = StreamConfig { channels: cfg.channels(), sample_rate: cfg.sample_rate(), buffer_size: b };
-        let (c, ch) = state.take().ok_or_else(|| anyhow!("flux de sortie déjà construit"))?;
-        dispatch_format!(cfg.sample_format(), output_stream, device, config, c, ch, prefill, shared.clone())
+        let s = state.take().ok_or_else(|| anyhow!("flux de sortie déjà construit"))?;
+        dispatch_format!(cfg.sample_format(), output_stream, device, config, s, prefill, shared.clone())
     })
 }
 
@@ -297,14 +310,14 @@ impl Metronome {
 fn output_stream<T>(
     device: &Device,
     config: StreamConfig,
-    mut consumer: rtrb::Consumer<f32>,
-    mut chain: Chain,
+    state: OutputState,
     prefill: usize,
     shared: Arc<Shared>,
 ) -> Result<Stream>
 where
     T: SizedSample + FromSample<f32>,
 {
+    let OutputState { input: mut consumer, mut chain, viz: mut viz_producer } = state;
     let channels = config.channels as usize;
     let mut metronome = Metronome::new(config.sample_rate as f32);
     // Les premiers callbacks peuvent arriver avant que l'entrée n'ait démarré : on ne
@@ -332,6 +345,8 @@ where
                 });
                 let y = chain.process_sample(x);
                 peak = peak.max(y.abs());
+                // Copie pour le visualiseur (perdue si l'UI ne la lit pas : sans effet).
+                let _ = viz_producer.push(y);
                 // Écrêtage de sécurité pour protéger les oreilles et les enceintes.
                 let out = (y + metronome.next(&shared)).clamp(-1.0, 1.0).to_sample::<T>();
                 for s in frame.iter_mut() {

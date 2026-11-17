@@ -30,7 +30,9 @@ pub fn serve(req: Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
     };
 
     let body: Cow<'static, [u8]> = match std::env::var_os("OPENRAGNAROCK_UI_DIR") {
-        Some(dir) => std::fs::read(std::path::Path::new(&dir).join(name)).map(Cow::Owned).unwrap_or(Cow::Borrowed(embedded)),
+        Some(dir) => {
+            std::fs::read(std::path::Path::new(&dir).join(name)).map(Cow::Owned).unwrap_or(Cow::Borrowed(embedded))
+        }
         None => Cow::Borrowed(embedded),
     };
     Response::builder().header(CONTENT_TYPE, *mime).body(body).unwrap()

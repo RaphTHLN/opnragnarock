@@ -52,7 +52,10 @@ pub const STYLES: &[Style] = &[
         color: [0xff, 0xd5, 0x4f],
         build: || {
             let mut s = base();
-            s.enable(Compressor, &[("threshold", -28.0), ("ratio", 6.0), ("attack", 15.0), ("release", 120.0), ("makeup", 8.0)]);
+            s.enable(
+                Compressor,
+                &[("threshold", -28.0), ("ratio", 6.0), ("attack", 15.0), ("release", 120.0), ("makeup", 8.0)],
+            );
             s.enable(Amp, &[("drive", 1.0), ("blend", 0.1), ("bass", 4.0), ("mid", -6.0), ("treble", 6.0)]);
             s.enable(Cab, &[("model", 0.0), ("bright", 0.9)]);
             s
@@ -79,7 +82,10 @@ pub const STYLES: &[Style] = &[
         build: || {
             let mut s = base();
             s.enable(Compressor, &[("threshold", -20.0), ("ratio", 4.0), ("makeup", 4.0)]);
-            s.enable(Amp, &[("drive", 6.0), ("blend", 0.6), ("bass", 2.0), ("mid", 3.0), ("treble", 2.0), ("volume", -3.0)]);
+            s.enable(
+                Amp,
+                &[("drive", 6.0), ("blend", 0.6), ("bass", 2.0), ("mid", 3.0), ("treble", 2.0), ("volume", -3.0)],
+            );
             s.enable(Cab, &[("model", 1.0), ("bright", 0.5)]);
             s
         },
@@ -107,7 +113,10 @@ pub const STYLES: &[Style] = &[
             s.enable(Gate, &[("threshold", -50.0), ("release", 40.0)]);
             s.enable(Compressor, &[("threshold", -24.0), ("ratio", 6.0), ("attack", 3.0), ("makeup", 5.0)]);
             s.enable(Drive, &[("mode", 1.0), ("gain", 7.5), ("tone", 0.65), ("blend", 0.55), ("level", -3.0)]);
-            s.enable(Amp, &[("drive", 5.0), ("blend", 0.5), ("bass", 3.0), ("mid", -4.0), ("treble", 4.0), ("volume", -5.0)]);
+            s.enable(
+                Amp,
+                &[("drive", 5.0), ("blend", 0.5), ("bass", 3.0), ("mid", -4.0), ("treble", 4.0), ("volume", -5.0)],
+            );
             s.enable(Cab, &[("model", 1.0), ("bright", 0.6)]);
             s
         },
@@ -120,9 +129,18 @@ pub const STYLES: &[Style] = &[
         build: || {
             let mut s = base();
             s.enable(Gate, &[("threshold", -48.0), ("release", 30.0)]);
-            s.enable(Compressor, &[("threshold", -26.0), ("ratio", 5.0), ("attack", 2.0), ("release", 90.0), ("makeup", 5.0)]);
-            s.enable(Thrash, &[("gain", 7.5), ("tight", 180.0), ("mid", -6.0), ("presence", 4.0), ("level", -8.0), ("blend", 0.45)]);
-            s.enable(Amp, &[("drive", 2.5), ("blend", 0.3), ("bass", 3.0), ("mid", -3.0), ("treble", 3.0), ("volume", -3.0)]);
+            s.enable(
+                Compressor,
+                &[("threshold", -26.0), ("ratio", 5.0), ("attack", 2.0), ("release", 90.0), ("makeup", 5.0)],
+            );
+            s.enable(
+                Thrash,
+                &[("gain", 7.5), ("tight", 180.0), ("mid", -6.0), ("presence", 4.0), ("level", -8.0), ("blend", 0.45)],
+            );
+            s.enable(
+                Amp,
+                &[("drive", 2.5), ("blend", 0.3), ("bass", 3.0), ("mid", -3.0), ("treble", 3.0), ("volume", -3.0)],
+            );
             s.enable(Cab, &[("model", 0.0), ("bright", 0.7)]);
             s
         },
@@ -135,9 +153,15 @@ pub const STYLES: &[Style] = &[
         build: || {
             let mut s = base();
             s.enable(Gate, &[("threshold", -45.0), ("release", 25.0)]);
-            s.enable(Compressor, &[("threshold", -30.0), ("ratio", 10.0), ("attack", 1.0), ("release", 80.0), ("makeup", 8.0)]);
+            s.enable(
+                Compressor,
+                &[("threshold", -30.0), ("ratio", 10.0), ("attack", 1.0), ("release", 80.0), ("makeup", 8.0)],
+            );
             s.enable(Drive, &[("mode", 1.0), ("gain", 8.0), ("tone", 0.8), ("blend", 0.4), ("level", -4.0)]);
-            s.enable(Amp, &[("drive", 3.0), ("blend", 0.4), ("bass", 2.0), ("mid", -6.0), ("treble", 6.0), ("volume", -4.0)]);
+            s.enable(
+                Amp,
+                &[("drive", 3.0), ("blend", 0.4), ("bass", 2.0), ("mid", -6.0), ("treble", 6.0), ("volume", -4.0)],
+            );
             s.enable(Eq, &[("b80", 2.0), ("b250", -3.0), ("b2k5", 4.0)]);
             s.enable(Cab, &[("model", 0.0), ("bright", 0.8)]);
             s
@@ -182,7 +206,10 @@ pub const STYLES: &[Style] = &[
             let mut s = base();
             s.enable(Octaver, &[("sub", 0.6), ("dry", 1.0)]);
             s.enable(Drive, &[("mode", 2.0), ("gain", 7.0), ("tone", 0.4), ("blend", 0.6), ("level", -6.0)]);
-            s.enable(Amp, &[("drive", 6.0), ("blend", 0.6), ("bass", 4.0), ("mid", 2.0), ("treble", -2.0), ("volume", -5.0)]);
+            s.enable(
+                Amp,
+                &[("drive", 6.0), ("blend", 0.6), ("bass", 4.0), ("mid", 2.0), ("treble", -2.0), ("volume", -5.0)],
+            );
             s.enable(Cab, &[("model", 1.0), ("bright", 0.3)]);
             s.enable(Reverb, &[("size", 0.7), ("mix", 0.2)]);
             s

@@ -33,9 +33,7 @@ impl From<OversamplingChoice> for Factor {
 }
 
 fn db_param(name: &str, default: f32, min: f32, max: f32) -> FloatParam {
-    FloatParam::new(name, default, FloatRange::Linear { min, max })
-        .with_unit(" dB")
-        .with_step_size(0.1)
+    FloatParam::new(name, default, FloatRange::Linear { min, max }).with_unit(" dB").with_step_size(0.1)
 }
 
 /// Crée le paramètre hôte correspondant à la description d'un réglage.

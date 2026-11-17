@@ -113,8 +113,7 @@ impl ClapPlugin for OpenRagnarock {
 impl Vst3Plugin for OpenRagnarock {
     // Exactement 16 octets ; ne jamais changer après une release.
     const VST3_CLASS_ID: [u8; 16] = *b"OpenRagnarockAmp";
-    const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] =
-        &[Vst3SubCategory::Fx, Vst3SubCategory::Distortion];
+    const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx, Vst3SubCategory::Distortion];
 }
 
 nih_export_clap!(OpenRagnarock);

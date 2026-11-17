@@ -1,4 +1,4 @@
-﻿//! OpenRagnarock — application autonome.
+//! OpenRagnarock — application autonome.
 //!
 //! L'interface est une page web (HTML/CSS/JS dans `app/ui/`) affichée par une WebView
 //! native (wry : WebView2 sous Windows). Le son, lui, est entièrement en Rust.
@@ -38,14 +38,27 @@ fn main() -> wry::Result<()> {
     if let [_, flag, path] = args.as_slice() {
         if flag == "--dump-ui-mock" {
             let ctl = bridge::Controller::new();
-            std::fs::write(path, format!("// Généré par --dump-ui-mock : état factice pour le navigateur.\n{};\n", ctl.mock_state_js()))
-                .expect("écriture du mock");
+            std::fs::write(
+                path,
+                format!("// Généré par --dump-ui-mock : état factice pour le navigateur.\n{};\n", ctl.mock_state_js()),
+            )
+            .expect("écriture du mock");
             return Ok(());
         }
     }
 
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
-    let window = WindowBuilder::new()
+    #[allow(unused_mut)]
+    let mut builder = WindowBuilder::new();
+    #[cfg(windows)]
+    {
+        use tao::platform::windows::IconExtWindows;
+        // Icône intégrée par build.rs (ressource n° 1).
+        if let Ok(icon) = tao::window::Icon::from_resource(1, None) {
+            builder = builder.with_window_icon(Some(icon));
+        }
+    }
+    let window = builder
         .with_title("OpenRagnarock")
         .with_inner_size(LogicalSize::new(1360.0, 880.0))
         .with_min_inner_size(LogicalSize::new(1120.0, 760.0))

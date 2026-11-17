@@ -1,0 +1,53 @@
+<!doctype html>
+<!-- Bannière du README. Rendue en PNG par scripts/screenshots.ps1 (1280x440). -->
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; width: 1280px; height: 440px; overflow: hidden; background: #07090d; }
+  body {
+    position: relative;
+    font-family: "Bahnschrift", "Segoe UI", sans-serif;
+    color: #e9edf3;
+    background:
+      radial-gradient(700px 360px at 18% 50%, rgba(111, 216, 255, 0.18), transparent 70%),
+      radial-gradient(800px 400px at 100% 100%, rgba(255, 122, 61, 0.14), transparent 70%),
+      #07090d;
+  }
+  .text { position: absolute; left: 70px; top: 0; bottom: 0; width: 520px; display: flex; flex-direction: column; justify-content: center; }
+  .logo { display: flex; align-items: center; gap: 22px; }
+  .logo img { width: 84px; height: 84px; filter: drop-shadow(0 0 24px rgba(111, 216, 255, 0.45)); }
+  h1 { margin: 0; font-size: 40px; font-weight: 300; letter-spacing: 0.1em; white-space: nowrap; }
+  h1 b { font-weight: 700; }
+  p { margin: 22px 0 0; font-size: 21px; line-height: 1.45; color: #a9b4c3; }
+  .tags { margin-top: 26px; display: flex; flex-wrap: wrap; gap: 8px; }
+  .tags span { padding: 6px 13px; border-radius: 20px; font-size: 14px; letter-spacing: 0.04em; background: rgba(255, 255, 255, 0.06); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1); }
+  .shots { position: absolute; right: -150px; top: 34px; width: 680px; height: 400px; perspective: 1600px; }
+  .shots img {
+    position: absolute;
+    width: 560px;
+    border-radius: 12px;
+    box-shadow: 0 30px 70px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.08);
+    transform: rotateY(-16deg) rotateX(4deg);
+  }
+  .shots img:nth-child(1) { right: 150px; top: 46px; opacity: 0.55; filter: blur(0.6px); }
+  .shots img:nth-child(2) { right: 75px; top: 22px; opacity: 0.8; }
+  .shots img:nth-child(3) { right: 0; top: 0; }
+</style>
+</head>
+<body>
+  <div class="text">
+    <div class="logo">
+      <img src="../../assets/icon.svg" alt="">
+      <h1>OPEN<b>RAGNAROCK</b></h1>
+    </div>
+    <p>Simulateur d'ampli basse et pedalboard, libre et gratuit.<br>Écrit en Rust, pensé pour jouer.</p>
+    <div class="tags"><span>18 effets</span><span>12 styles</span><span>VST3 · CLAP</span><span>Accordeur</span><span>5 skins</span><span>GPL-3.0</span></div>
+  </div>
+  <div class="shots">
+    <img src="../../docs/images/skin-cyber.png" alt="">
+    <img src="../../docs/images/skin-insanity.png" alt="">
+    <img src="../../docs/images/skin-fenrir.png" alt="">
+  </div>
+</body>
+</html>

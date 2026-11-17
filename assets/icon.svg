@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="42%" r="62%">
+      <stop offset="0" stop-color="#1f3a4a"/>
+      <stop offset="0.65" stop-color="#0c151d"/>
+      <stop offset="1" stop-color="#05080b"/>
+    </radialGradient>
+    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f2c08e"/>
+      <stop offset="0.5" stop-color="#8a542e"/>
+      <stop offset="1" stop-color="#f2c08e"/>
+    </linearGradient>
+    <filter id="glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="7" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <circle cx="128" cy="128" r="120" fill="url(#bg)"/>
+  <circle cx="128" cy="128" r="116" fill="none" stroke="url(#ring)" stroke-width="8"/>
+  <circle cx="128" cy="128" r="104" fill="none" stroke="#6fd8ff" stroke-opacity="0.25" stroke-width="2"/>
+  <!-- Rune Fehu (ᚠ) : tige verticale et deux branches montantes. -->
+  <g stroke="#c9f2ff" stroke-width="17" stroke-linecap="round" fill="none" filter="url(#glow)">
+    <path d="M104 58 V198"/>
+    <path d="M104 98 L160 64"/>
+    <path d="M104 140 L168 100"/>
+  </g>
+</svg>
