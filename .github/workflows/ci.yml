@@ -76,7 +76,11 @@ jobs:
           - \`OpenRagnarock-${VERSION}.exe\` : l'application seule, prête à lancer.
           - \`OpenRagnarock-${VERSION}-windows-x64.zip\` : l'application + les plugins VST3 et CLAP (voir LISEZMOI.txt).
           - \`SHA256SUMS.txt\` : sommes de contrôle."
-          gh release create "$tag" dist/* \
+          # Uniquement les fichiers à la racine de dist/ : le dossier de staging
+          # utilisé pour construire le zip ne doit pas être envoyé (gh échoue sur un dossier).
+          mapfile -t assets < <(find dist -maxdepth 1 -type f)
+          printf 'Asset : %s\n' "${assets[@]}"
+          gh release create "$tag" "${assets[@]}" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "OpenRagnarock ${VERSION} (build ${GITHUB_RUN_NUMBER})" \

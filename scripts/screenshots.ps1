@@ -35,7 +35,7 @@ Remove-Item Env:OPENRAGNAROCK_CONFIG_DIR
 
 # 2. Une capture par skin, chacune avec un style qui lui va bien.
 $ui = "file:///" + ((Resolve-Path app\ui\index.html).Path -replace '\\', '/')
-$shots = [ordered]@{ fenrir = "synth"; cyber = "ambient"; tweed = "motown"; inferno = "metal"; insanity = "thrash" }
+$shots = [ordered]@{ fenrir = "synth"; cyber = "g-shoegaze"; tweed = "motown"; inferno = "g-metal"; insanity = "thrash" }
 "Captures :"
 foreach ($skin in $shots.Keys) {
   Shoot "$ui`?skin=$skin&style=$($shots[$skin])&demo=1" "skin-$skin.png" 1360 880

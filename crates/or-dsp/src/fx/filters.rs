@@ -146,11 +146,33 @@ impl Cabinet {
                 FilterKind::LowPass { freq: 4_000.0 * b, q: 0.9 },
             ],
             // 1x15 : rond, vintage, peu d'aigus.
-            _ => [
+            2 => [
                 FilterKind::HighPass { freq: 35.0, q: 0.7 },
                 FilterKind::Peak { freq: 80.0, q: 0.8, gain_db: 4.0 },
                 FilterKind::Peak { freq: 900.0, q: 1.0, gain_db: -2.0 },
                 FilterKind::LowPass { freq: 2_800.0 * b, q: 0.8 },
+            ],
+            // --- Baffles guitare : coupure grave plus haute, bosse de présence. ---
+            // 4x12 : gros, serré, le baffle du rock et du metal.
+            3 => [
+                FilterKind::HighPass { freq: 75.0, q: 0.8 },
+                FilterKind::Peak { freq: 120.0, q: 1.0, gain_db: 3.0 },
+                FilterKind::Peak { freq: 2_500.0, q: 1.2, gain_db: 4.0 },
+                FilterKind::LowPass { freq: 5_000.0 * b, q: 1.1 },
+            ],
+            // 2x12 : équilibré, polyvalent.
+            4 => [
+                FilterKind::HighPass { freq: 90.0, q: 0.7 },
+                FilterKind::Peak { freq: 220.0, q: 0.9, gain_db: 2.0 },
+                FilterKind::Peak { freq: 2_000.0, q: 1.0, gain_db: 3.0 },
+                FilterKind::LowPass { freq: 5_500.0 * b, q: 0.9 },
+            ],
+            // 1x12 : combo ouvert, médiums en avant (blues, jazz).
+            _ => [
+                FilterKind::HighPass { freq: 100.0, q: 0.7 },
+                FilterKind::Peak { freq: 400.0, q: 0.8, gain_db: -2.0 },
+                FilterKind::Peak { freq: 1_800.0, q: 0.9, gain_db: 5.0 },
+                FilterKind::LowPass { freq: 4_500.0 * b, q: 0.9 },
             ],
         };
         for (f, k) in self.filters.iter_mut().zip([hp, low, mid, lp]) {

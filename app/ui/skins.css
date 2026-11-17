@@ -316,98 +316,260 @@
 [data-skin="tweed"] .pill-btn.active { color: #1a120b; background: linear-gradient(180deg, #ffe0a8, #ffb347); }
 
 /* =============================================================================
-   INFERNO — métal : acier, tôle larmée, braises et rouge sang.
+   INFERNO — blackwork : encre noire, os, épines et gothique.
+   Typographies : Metal Mania (titres), Cinzel (texte en petites capitales),
+   Silkscreen (valeurs numériques). Polices libres SIL OFL, voir ui/fonts/.
    ========================================================================== */
 
+@font-face { font-family: "Metal Mania"; src: url(fonts/metal-mania.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "Cinzel"; src: url(fonts/cinzel.woff2) format("woff2"); font-weight: 400 900; font-display: swap; }
+@font-face { font-family: "Silkscreen"; src: url(fonts/silkscreen.woff2) format("woff2"); font-display: swap; }
+
 [data-skin="inferno"] {
-  --bg: #090606;
-  --text: #f3eded;
-  --dim: #a08c8c;
-  --faint: #5a4646;
-  --frost: #ff3b30;
-  --frost-2: #ffb0a8;
-  --ember: #ff8c1a;
-  --copper-hi: #f0f0f0;
-  --copper: #9a9a9a;
+  --bg: #000;
+  --text: #f0ebe3;
+  --dim: #8a8a8a;
+  --faint: #3a3a3a;
+  --frost: #f0ebe3;
+  --frost-2: #ffffff;
+  --ember: #d9d2c4;
+  --ok: #f0ebe3;
+  --warn: #bdb6a8;
+  --err: #ff5a4a;
+  --copper-hi: #f0ebe3;
+  --copper: #8a8a8a;
   --copper-lo: #3a3a3a;
+  --font: "Cinzel", "Georgia", serif;
+  --metal: "Metal Mania", "Cinzel", serif;
+  --pixel: "Silkscreen", "Consolas", monospace;
+  /* Coins d'épines (haut-gauche, haut-droit, bas-gauche, bas-droit). */
+  --thorn-tl: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'><g fill='none' stroke='%23f0ebe3' stroke-width='1.3' stroke-linecap='round'><path d='M6 39 V6 H39'/><path d='M6 15 L1 12 M6 27 L2 30 M15 6 L12 1 M27 6 L30 2 M6 6 Q13 8 15 15'/></g><circle cx='6' cy='6' r='1.8' fill='%23f0ebe3'/></svg>");
+  --thorn-tr: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'><g fill='none' stroke='%23f0ebe3' stroke-width='1.3' stroke-linecap='round'><path d='M34 39 V6 H1'/><path d='M34 15 L39 12 M34 27 L38 30 M25 6 L28 1 M13 6 L10 2 M34 6 Q27 8 25 15'/></g><circle cx='34' cy='6' r='1.8' fill='%23f0ebe3'/></svg>");
+  --thorn-bl: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'><g fill='none' stroke='%23f0ebe3' stroke-width='1.3' stroke-linecap='round'><path d='M6 1 V34 H39'/><path d='M6 25 L1 28 M6 13 L2 10 M15 34 L12 39 M27 34 L30 38 M6 34 Q13 32 15 25'/></g><circle cx='6' cy='34' r='1.8' fill='%23f0ebe3'/></svg>");
+  --thorn-br: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'><g fill='none' stroke='%23f0ebe3' stroke-width='1.3' stroke-linecap='round'><path d='M34 1 V34 H1'/><path d='M34 25 L39 28 M34 13 L38 10 M25 34 L28 39 M13 34 L10 38 M34 34 Q27 32 25 25'/></g><circle cx='34' cy='34' r='1.8' fill='%23f0ebe3'/></svg>");
+  /* Liane d'épines (séparateurs horizontaux). */
+  --thorn-vine: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='18'><path d='M0 9 C25 5 45 13 80 9 S135 5 160 9' fill='none' stroke='%23f0ebe3' stroke-width='1.2'/><g fill='%23f0ebe3'><path d='M20 7.6 L23 1.5 L24.6 7.2 Z'/><path d='M47 10.6 L50 16.5 L51.6 10.4 Z'/><path d='M83 8.8 L86.5 2.5 L87.8 8.4 Z'/><path d='M112 7.9 L114 13.8 L116.2 7.5 Z'/><path d='M140 7.5 L143.5 1.8 L144.7 7.6 Z'/></g></svg>");
 }
-[data-skin="inferno"] body::before {
-  background:
-    radial-gradient(1400px 360px at 50% 115%, rgba(255, 90, 20, 0.35), transparent 60%),
-    radial-gradient(800px 300px at 50% 105%, rgba(255, 30, 0, 0.25), transparent 60%),
-    radial-gradient(1000px 400px at 50% -20%, rgba(80, 80, 90, 0.18), transparent 60%),
-    var(--noise);
-}
-[data-skin="inferno"] .topbar {
-  background: linear-gradient(180deg, #1c1818, #0b0909);
-  border-bottom: 2px solid #3a0c0c;
-  box-shadow: 0 2px 0 rgba(255, 59, 48, 0.25), 0 10px 30px rgba(0, 0, 0, 0.7);
-}
+
+/* Toute l'interface en petites capitales Cinzel, comme le site. */
+[data-skin="inferno"] body { font-variant: small-caps; }
+[data-skin="inferno"] body::before { background: #000; }
+
+/* Typographies. */
 [data-skin="inferno"] .brand-word,
+[data-skin="inferno"] #preset-name,
+[data-skin="inferno"] .drum-item,
 [data-skin="inferno"] .amp-name,
 [data-skin="inferno"] .pedal-name,
-[data-skin="inferno"] #preset-name,
-[data-skin="inferno"] .drum-item { font-stretch: condensed; text-transform: uppercase; }
-[data-skin="inferno"] .brand-word b { color: var(--frost); text-shadow: 0 0 12px rgba(255, 59, 48, 0.7); }
-[data-skin="inferno"] .brand-rune { color: #fff; background: radial-gradient(circle, #5a0d0d, #160303); box-shadow: 0 0 0 2px #888, 0 0 18px rgba(255, 59, 48, 0.6); text-shadow: 0 0 10px var(--frost); }
-[data-skin="inferno"] .glass {
-  background: linear-gradient(180deg, #120c0c, #070505);
-  box-shadow: inset 0 0 0 1px rgba(255, 59, 48, 0.25), inset 0 -30px 60px rgba(255, 60, 0, 0.08), 0 0 0 6px #1a1515, 0 0 0 8px #6e6e6e, 0 18px 40px rgba(0, 0, 0, 0.7);
-}
-[data-skin="inferno"] .widget { background: linear-gradient(180deg, rgba(30, 20, 20, 0.9), rgba(12, 8, 8, 0.9)); }
-[data-skin="inferno"] .drum-item.selected { text-shadow: 0 0 22px var(--frost), 0 0 2px #fff; }
-[data-skin="inferno"] .drum-lens { border-color: rgba(255, 59, 48, 0.5); background: linear-gradient(180deg, rgba(255, 59, 48, 0.1), rgba(255, 140, 26, 0.04)); }
+[data-skin="inferno"] .tuner-note,
+[data-skin="inferno"] .tabs button,
+[data-skin="inferno"] .pill-btn,
+[data-skin="inferno"] .instrument-switch button,
+[data-skin="inferno"] .skin-marquee { font-family: var(--metal); font-variant: normal; }
+[data-skin="inferno"] .knob-value,
+[data-skin="inferno"] .metro-bpm,
+[data-skin="inferno"] .tuner-hz,
+[data-skin="inferno"] .fader-value,
+[data-skin="inferno"] .status,
+[data-skin="inferno"] .mini-meter { font-family: var(--pixel); font-variant: normal; }
 
-/* Ampli : tôle larmée et chrome. */
-[data-skin="inferno"] .amp {
+/* Coins d'épines sur les panneaux. */
+[data-skin="inferno"] .glass,
+[data-skin="inferno"] .amp-plate,
+[data-skin="inferno"] .pedal,
+[data-skin="inferno"] .modal-card,
+[data-skin="inferno"] .skin-pop {
   background:
-    repeating-linear-gradient(45deg, transparent 0 9px, rgba(255, 255, 255, 0.07) 9px 11px, transparent 11px 20px),
-    repeating-linear-gradient(-45deg, transparent 0 9px, rgba(0, 0, 0, 0.35) 9px 11px, transparent 11px 20px),
-    linear-gradient(180deg, #4a4a4e, #2a2a2e);
+    var(--thorn-tl) top 4px left 4px / 30px no-repeat,
+    var(--thorn-tr) top 4px right 4px / 30px no-repeat,
+    var(--thorn-bl) bottom 4px left 4px / 30px no-repeat,
+    var(--thorn-br) bottom 4px right 4px / 30px no-repeat,
+    #000;
+  border-radius: 0;
+  box-shadow: none;
 }
-[data-skin="inferno"] .amp::before { background: linear-gradient(90deg, #555, #eee, #777, #eee, #555) border-box; opacity: 0.9; }
-[data-skin="inferno"] .amp-plate {
+[data-skin="inferno"] .widget,
+[data-skin="inferno"] .fader {
   background:
-    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.03) 0 1px, transparent 1px 2px),
-    linear-gradient(180deg, #161414, #0a0909);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 -20px 30px rgba(255, 60, 0, 0.08), 0 2px 6px rgba(0, 0, 0, 0.8);
+    var(--thorn-tl) top 2px left 2px / 20px no-repeat,
+    var(--thorn-br) bottom 2px right 2px / 20px no-repeat,
+    #000;
+  border-radius: 0;
+  box-shadow: none;
 }
+[data-skin="inferno"] .glass::after { display: none; }
+
+/* Barre du haut et séparateurs en liane d'épines. */
+[data-skin="inferno"] .topbar { background: #000; border-bottom: 0; box-shadow: none; }
+[data-skin="inferno"] .topbar::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 18px;
+  background: var(--thorn-vine) repeat-x center / 160px 18px;
+  opacity: 0.7;
+  pointer-events: none;
+}
+[data-skin="inferno"] .brand-rune {
+  background: #000;
+  box-shadow: inset 0 0 0 1px var(--text);
+  text-shadow: none;
+  color: var(--text);
+}
+[data-skin="inferno"] .brand-word { font-size: 21px; letter-spacing: 0.06em; color: var(--text); }
+[data-skin="inferno"] .brand-word b { font-weight: 400; }
+[data-skin="inferno"] .preset-display { background: #000; border-radius: 0; box-shadow: inset 0 0 0 1px var(--text); }
+[data-skin="inferno"] .preset-kicker { color: var(--dim); letter-spacing: 0.4em; opacity: 1; }
+[data-skin="inferno"] #preset-name { font-size: 24px; font-weight: 400; letter-spacing: 0.04em; text-shadow: none; }
+[data-skin="inferno"] .preset-mod { border-radius: 0; background: var(--text); color: #000; font-family: var(--pixel); font-variant: normal; }
+
+/* Boutons façon « Rendez-vous » : fond noir, filet os ; inversés au survol. */
+[data-skin="inferno"] .icon-btn,
+[data-skin="inferno"] .pill-btn,
+[data-skin="inferno"] .round-btn,
+[data-skin="inferno"] .tabs button,
+[data-skin="inferno"] .power {
+  border-radius: 0;
+  background: #000;
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--text);
+}
+[data-skin="inferno"] .icon-btn:hover,
+[data-skin="inferno"] .pill-btn:hover,
+[data-skin="inferno"] .round-btn:hover,
+[data-skin="inferno"] .tabs button:hover { background: var(--text); color: #000; }
+[data-skin="inferno"] .tabs button { font-size: 15px; letter-spacing: 0.05em; }
+[data-skin="inferno"] .power.on { color: #fff; box-shadow: inset 0 0 0 1px #fff, 0 0 18px rgba(255, 255, 255, 0.45); }
+[data-skin="inferno"] .tabs button.on,
+[data-skin="inferno"] .seg button.on,
+[data-skin="inferno"] .pill-btn.active,
+[data-skin="inferno"] .pill-btn.primary { color: #000; background: var(--text); box-shadow: none; }
+[data-skin="inferno"] .pill-btn.danger { color: #000; background: #ff5a4a; }
+[data-skin="inferno"] .seg { border-radius: 0; background: #000; box-shadow: inset 0 0 0 1px var(--faint); }
+[data-skin="inferno"] .seg button { border-radius: 0; }
+[data-skin="inferno"] .status { border-radius: 0; background: #000; box-shadow: inset 0 0 0 1px var(--faint); font-size: 10px; }
+[data-skin="inferno"] .status.running .dot { background: #fff; box-shadow: 0 0 8px #fff; }
+[data-skin="inferno"] .mini-meter i { border-radius: 0; background: #111; }
+[data-skin="inferno"] .mini-meter i::after { background: linear-gradient(90deg, #6a6a6a, #f0ebe3 75%, #fff); background-size: 120px 100%; }
+
+/* Console. */
+[data-skin="inferno"] .widget-title { color: var(--dim); letter-spacing: 0.32em; opacity: 1; padding-left: 16px; }
+[data-skin="inferno"] .tuner-hz { font-size: 9px; white-space: nowrap; }
+[data-skin="inferno"] .widget-title span { color: var(--faint); }
+[data-skin="inferno"] .tuner-note { font-size: 54px; font-weight: 400; text-shadow: none; }
+[data-skin="inferno"] .tuner.in-tune .tuner-note { color: #fff; text-shadow: 0 0 18px rgba(255, 255, 255, 0.6); }
+[data-skin="inferno"] #tuner-needle, [data-skin="inferno"] .tuner.in-tune #tuner-needle { stroke: var(--text); filter: none; }
+[data-skin="inferno"] .tuner-zone { stroke: var(--text); opacity: 0.25; }
+[data-skin="inferno"] .metro-bpm { font-size: 30px; font-weight: 400; }
+[data-skin="inferno"] .metro-beats i { border-radius: 0; width: 8px; height: 8px; background: #1a1a1a; box-shadow: none; }
+[data-skin="inferno"] .metro-beats i.on, [data-skin="inferno"] .metro-beats i.on.accent { background: #fff; box-shadow: 0 0 8px #fff; }
+[data-skin="inferno"] .drum-item { font-size: 36px; font-weight: 400; letter-spacing: 0.03em; color: #3a3a3a; }
+[data-skin="inferno"] .drum-item .swatch { display: none; }
+[data-skin="inferno"] .drum-item.selected { color: var(--text); text-shadow: 0 0 22px rgba(240, 235, 227, 0.35); }
+[data-skin="inferno"] .drum { background: none; }
+[data-skin="inferno"] .drum-lens {
+  border: 0;
+  border-radius: 0;
+  background:
+    var(--thorn-vine) repeat-x top / 160px 18px,
+    var(--thorn-vine) repeat-x bottom / 160px 18px;
+  opacity: 0.5;
+}
+[data-skin="inferno"] .drum-desc { color: var(--dim); letter-spacing: 0.08em; }
+[data-skin="inferno"] .chain-node { --c: #f0ebe3 !important; border-radius: 0; background: #000; box-shadow: inset 0 0 0 1px #3a3a3a; }
+[data-skin="inferno"] .chain-node i { box-shadow: none; border-radius: 0; transform: rotate(45deg); }
+
+/* Faders. */
+[data-skin="inferno"] .fader-label { color: var(--dim); opacity: 1; }
+[data-skin="inferno"] .fader-slot { border-radius: 0; background: #111; }
+[data-skin="inferno"] .fader-leds i { border-radius: 0; background: #111; }
+[data-skin="inferno"] .fader-leds i.on, [data-skin="inferno"] .fader-leds i.on.w, [data-skin="inferno"] .fader-leds i.on.r { background: var(--text); box-shadow: 0 0 5px rgba(255, 255, 255, 0.6); }
+[data-skin="inferno"] .fader-thumb { border-radius: 0; background: var(--text); box-shadow: 0 0 0 1px #000, 0 3px 6px #000; }
+[data-skin="inferno"] .fader-thumb::after { background: #000; }
+
+/* Tête d'ampli : planche noire, nom gothique en os. */
+[data-skin="inferno"] .amp { background: #000; box-shadow: none; padding: 6px; }
+[data-skin="inferno"] .amp::before { display: none; }
+[data-skin="inferno"] .amp-plate { box-shadow: inset 0 1px 0 #3a3a3a, inset 0 -1px 0 #3a3a3a; }
+[data-skin="inferno"] .amp.off .amp-plate { filter: brightness(0.5); }
 [data-skin="inferno"] .amp-name {
-  background: linear-gradient(180deg, #ffffff, #c8c8c8 45%, #5a5a5a 55%, #e6e6e6);
-  -webkit-background-clip: text;
-  background-clip: text;
-  filter: drop-shadow(0 0 10px rgba(255, 59, 48, 0.55));
-  letter-spacing: 0.3em;
+  background: none;
+  color: var(--text);
+  font-size: 46px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  filter: none;
 }
 [data-skin="inferno"] .amp-sub,
 [data-skin="inferno"] .amp-caption,
 [data-skin="inferno"] .toggle-labels,
-[data-skin="inferno"] .knob.amp-knob .knob-name { color: #c9b4b4; }
-[data-skin="inferno"] .knob.amp-knob .knob-dial::before { background: repeating-conic-gradient(from -135deg, #d0d0d0 0 1.4deg, transparent 1.4deg 27deg); }
-[data-skin="inferno"] .knob.amp-knob .knob-cap::after { background: var(--frost); box-shadow: 0 0 8px var(--frost); }
-[data-skin="inferno"] .knob.amp-knob .knob-ring .value { stroke: var(--frost); }
-[data-skin="inferno"] .amp-rune { color: #fff; background: radial-gradient(circle, #6a0c0c, #1a0303 70%); box-shadow: 0 0 0 3px #222, 0 0 0 5px #9a9a9a, 0 0 26px rgba(255, 59, 48, 0.6); text-shadow: 0 0 12px var(--frost), 0 0 24px var(--ember); }
-[data-skin="inferno"] .jewel { background: radial-gradient(circle at 40% 35%, #ff9a8a, #b0120a 60%, #300404); }
-[data-skin="inferno"] .jewel.on { box-shadow: 0 0 0 2px #111, 0 0 0 3px #9a9a9a, 0 0 18px var(--frost); }
+[data-skin="inferno"] .knob.amp-knob .knob-name { color: var(--dim); letter-spacing: 0.22em; }
+[data-skin="inferno"] .knob.amp-knob .knob-dial::before { background: repeating-conic-gradient(from -135deg, #8a8a8a 0 1.2deg, transparent 1.2deg 27deg); }
+[data-skin="inferno"] .knob.amp-knob .knob-ring .value { stroke: var(--text); filter: none; stroke-width: 2; }
+[data-skin="inferno"] .knob.amp-knob .knob-cap,
+[data-skin="inferno"] .knob-cap {
+  background: #000;
+  box-shadow: inset 0 0 0 1px var(--text);
+}
+[data-skin="inferno"] .knob.amp-knob .knob-cap::before { display: none; }
+[data-skin="inferno"] .knob-cap::after,
+[data-skin="inferno"] .knob.amp-knob .knob-cap::after { background: var(--text); box-shadow: none; }
+[data-skin="inferno"] .knob-ring .value { stroke: var(--text); filter: none; }
+[data-skin="inferno"] .knob-ring .track { stroke: #1e1e1e; }
+[data-skin="inferno"] .knob-value { font-size: 9px; }
+[data-skin="inferno"] .jewel { background: #222; box-shadow: inset 0 0 0 1px var(--text); }
+[data-skin="inferno"] .jewel.on { background: #fff; box-shadow: 0 0 14px #fff; }
+[data-skin="inferno"] .amp-rune { color: var(--text); background: #000; box-shadow: inset 0 0 0 1px var(--text); text-shadow: none; }
 
-/* Pédales : acier brossé avec bandeau de couleur. */
-[data-skin="inferno"] .pedals-scroll {
-  background:
-    radial-gradient(800px 200px at 50% 120%, rgba(255, 70, 0, 0.18), transparent 70%),
-    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.02) 0 1px, transparent 1px 3px),
-    #0b0909;
+/* Pédales : encre et os, numérotées en chiffres romains comme les pièces du site. */
+[data-skin="inferno"] .pedals { counter-reset: pedal; }
+[data-skin="inferno"] .pedals::before { height: 1px; background: var(--faint); box-shadow: none; }
+[data-skin="inferno"] .pedals-scroll { background: #000; box-shadow: none; border-radius: 0; }
+[data-skin="inferno"] .pedal { --c: #f0ebe3 !important; counter-increment: pedal; }
+[data-skin="inferno"] .pedal::after {
+  content: counter(pedal, upper-roman);
+  position: absolute;
+  left: 10px;
+  bottom: 8px;
+  font-family: "Cinzel", serif;
+  font-weight: 700;
+  font-size: 20px;
+  color: var(--dim);
+  font-variant: normal;
 }
-[data-skin="inferno"] .pedal {
-  border-radius: 6px;
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--c) 70%, #000) 0 22px, transparent 22px),
-    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.03) 0 1px, transparent 1px 3px),
-    linear-gradient(180deg, #3a3a3e, #1c1c1f);
+[data-skin="inferno"] .pedal:not(.on) { filter: brightness(0.45); }
+[data-skin="inferno"] .pedal .screw { display: none; }
+[data-skin="inferno"] .pedal-name { font-size: 19px; font-weight: 400; letter-spacing: 0.03em; text-transform: none; text-shadow: none; color: var(--text); }
+/* La famille est déjà donnée par les onglets : on gagne la place pour le bandeau. */
+[data-skin="inferno"] .pedal-cat { display: none; }
+[data-skin="inferno"] .pedal-choice { margin-top: 2px; }
+[data-skin="inferno"] .pedal-plate { padding-top: 0; }
+[data-skin="inferno"] .footswitch { margin-top: 2px; width: 34px; height: 34px; }
+[data-skin="inferno"] .pedal-led { background: #1a1a1a; box-shadow: inset 0 0 0 1px var(--faint); }
+[data-skin="inferno"] .pedal.on .pedal-led { background: #fff; box-shadow: 0 0 10px #fff; }
+[data-skin="inferno"] .footswitch { background: #000; box-shadow: inset 0 0 0 1px var(--text), inset 0 0 0 6px #000, inset 0 0 0 7px var(--faint); }
+
+/* Bandeau défilant (comme le site). */
+[data-skin="inferno"] .skin-marquee {
+  display: block;
+  flex: none;
+  overflow: hidden;
+  height: 28px;
+  margin: -6px 0;
+  white-space: nowrap;
+  color: var(--text);
+  font-size: 22px;
+  line-height: 28px;
+  text-transform: uppercase;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
 }
-[data-skin="inferno"] .pedal-name { font-size: 16px; letter-spacing: 0.1em; text-shadow: 0 0 10px color-mix(in srgb, var(--c) 60%, transparent), 0 1px 0 #000; }
-[data-skin="inferno"] .tabs button.on,
-[data-skin="inferno"] .seg button.on,
-[data-skin="inferno"] .pill-btn.active { color: #fff; background: linear-gradient(180deg, #ff5a4a, #a40f08); box-shadow: 0 0 14px rgba(255, 59, 48, 0.55); }
+[data-skin="inferno"] .skin-marquee-track { display: inline-block; animation: inferno-marquee 60s linear infinite; }
+[data-skin="inferno"] .skin-marquee-track span { margin: 0 22px; }
+@keyframes inferno-marquee { to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) { [data-skin="inferno"] .skin-marquee-track { animation: none; } }
 
 /* =============================================================================
    INSANITY — black metal. Noir et os, sang, épines, chaînes, vitre brisée.

@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use or_dsp::chain::ChainSettings;
 use or_dsp::fx::FxKind;
-use or_dsp::styles::STYLES;
+use or_dsp::styles::{Instrument, Style, STYLES};
 use or_dsp::{spectrum, tuner};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -33,6 +33,7 @@ enum Msg {
     RefreshDevices,
     Metronome { on: bool, bpm: f32, volume: f32 },
     SetSkin { id: String },
+    SetInstrument { id: String },
     Visualizer { on: bool },
 }
 
@@ -138,9 +139,21 @@ pub struct Controller {
     dirty_since: Option<Instant>,
     skin: String,
     viz: VizState,
+    instrument: Instrument,
 }
 
 impl Controller {
+    /// Applique un style (en gardant les gains d'entrée/sortie et la qualité choisis).
+    fn apply_style(&mut self, style: &Style) {
+        let mut s = style.settings();
+        s.input_gain_db = self.settings.input_gain_db;
+        s.output_gain_db = self.settings.output_gain_db;
+        s.oversampling = self.settings.oversampling;
+        self.settings = s;
+        self.style = Some(style.id.to_string());
+        self.instrument = style.instrument;
+    }
+
     pub fn new() -> Self {
         let saved = Persisted::load();
         let style = saved.style.clone().filter(|id| STYLES.iter().any(|s| s.id == id));
@@ -171,6 +184,13 @@ impl Controller {
             dirty_since: None,
             skin: saved.skin.clone(),
             viz: VizState::default(),
+            // L'instrument suit le style sauvegardé (à défaut, le choix enregistré).
+            instrument: STYLES
+                .iter()
+                .find(|s| Some(s.id) == saved.style.as_deref())
+                .map(|s| s.instrument)
+                .or_else(|| Instrument::from_id(&saved.instrument))
+                .unwrap_or(Instrument::Bass),
         };
         ctl.refresh_devices();
         // Restaure les périphériques choisis la dernière fois.
@@ -257,12 +277,15 @@ impl Controller {
             },
             Msg::SetStyle { id } => {
                 if let Some(style) = STYLES.iter().find(|s| s.id == id) {
-                    let mut s = style.settings();
-                    s.input_gain_db = self.settings.input_gain_db;
-                    s.output_gain_db = self.settings.output_gain_db;
-                    s.oversampling = self.settings.oversampling;
-                    self.settings = s;
-                    self.style = Some(id);
+                    self.apply_style(style);
+                    send_state = true;
+                }
+            }
+            Msg::SetInstrument { id } => {
+                if let Some(instrument) = Instrument::from_id(&id) {
+                    if instrument != self.instrument {
+                        self.apply_style(instrument.default_style());
+                    }
                     send_state = true;
                 }
             }
@@ -323,6 +346,7 @@ impl Controller {
             "settings": state::settings_to_json(&self.settings),
             "style": self.style,
             "skin": self.skin,
+            "instrument": self.instrument.id(),
             "audio": {
                 "inputs": names(&self.inputs),
                 "outputs": names(&self.outputs),
@@ -394,6 +418,7 @@ impl Controller {
             metro_bpm: self.shared.metro_bpm.get(),
             metro_volume: self.shared.metro_volume.get(),
             skin: self.skin.clone(),
+            instrument: self.instrument.id().to_string(),
         }
         .save();
     }

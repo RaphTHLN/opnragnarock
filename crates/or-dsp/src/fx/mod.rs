@@ -12,20 +12,28 @@ pub mod util;
 mod drive;
 mod dynamics;
 mod filters;
+mod guitar_amp;
 mod lofi;
 mod modulation;
+mod motion;
 mod pitch;
 mod thrash;
 mod time;
+mod volume;
+mod wah;
 
 pub use drive::Drive;
 pub use dynamics::Compressor;
 pub use filters::{Cabinet, EnvFilter, GraphicEq};
+pub use guitar_amp::Skoll;
 pub use lofi::Bitcrusher;
 pub use modulation::{Chorus, Flanger, Phaser, Tremolo};
+pub use motion::{RingMod, Rotary, Vibrato};
 pub use pitch::{Detune, Octaver, PitchShift};
 pub use thrash::Thrash;
 pub use time::{Delay, Reverb};
+pub use volume::{Boost, Swell};
+pub use wah::Wah;
 
 use crate::amp::{Fenrir, FenrirSettings};
 use crate::gate::NoiseGate;
@@ -33,7 +41,7 @@ use crate::oversampling::Factor;
 use crate::Processor;
 
 /// Nombre maximal de réglages par effet.
-pub const MAX_PARAMS: usize = 6;
+pub const MAX_PARAMS: usize = 8;
 
 /// Interface d'un effet de la chaîne.
 pub trait Effect: Send {
@@ -172,6 +180,15 @@ fx_kinds! {
         knob("makeup", "Gain", 0.0, 24.0, 6.0, "dB"),
         amount("mix", "Mix", 1.0),
     ];
+    Swell => "swell", "Swell", "Efface l'attaque et fait monter chaque note en douceur (effet violon)", Swell, [
+        knob("threshold", "Seuil", -70.0, -10.0, -42.0, "dB"),
+        log_knob("attack", "Montée", 50.0, 3000.0, 600.0, "ms"),
+    ];
+    Boost => "boost", "Boost", "Préampli propre qui pousse l'ampli, avec graves/aigus", Boost, [
+        knob("gain", "Gain", 0.0, 20.0, 6.0, "dB"),
+        knob("treble", "Aigus", -6.0, 12.0, 0.0, "dB"),
+        knob("bass", "Graves", -12.0, 6.0, 0.0, "dB"),
+    ];
     Octaver => "octave", "Octaver", "Ajoute une octave en dessous (sub) et/ou au-dessus", Octaver, [
         amount("sub", "Sub -1", 0.7),
         amount("up", "Octave +1", 0.0),
@@ -182,6 +199,13 @@ fx_kinds! {
         amount("range", "Plage", 0.6),
         log_knob("q", "Résonance", 0.5, 12.0, 4.0, ""),
         choice("mode", "Filtre", &["Grave", "Médium", "Aigu"], 0.0),
+        amount("mix", "Mix", 1.0),
+    ];
+    Wah => "wah", "Wah", "Wah-wah classique : à la pédale ou automatique", Wah, [
+        choice("mode", "Mode", &["Pédale", "Auto"], 0.0),
+        amount("position", "Pédale", 0.5),
+        log_knob("rate", "Vitesse", 0.2, 8.0, 1.5, "Hz"),
+        log_knob("q", "Résonance", 2.0, 12.0, 6.0, ""),
         amount("mix", "Mix", 1.0),
     ];
     Pitch => "pitch", "Pitch Shift", "Transpose ta basse (octave, quinte…)", PitchShift, [
@@ -216,8 +240,17 @@ fx_kinds! {
         knob("treble", "Aigus", -12.0, 12.0, 0.0, "dB"),
         knob("volume", "Volume", -24.0, 12.0, 0.0, "dB"),
     ];
+    GuitarAmp => "gamp", "Skoll (ampli guitare)", "Ampli guitare 3 canaux : clean, crunch, lead", Skoll, [
+        choice("channel", "Canal", &["Clean", "Crunch", "Lead"], 1.0),
+        knob("gain", "Gain", 0.0, 10.0, 5.0, ""),
+        knob("bass", "Graves", -12.0, 12.0, 0.0, "dB"),
+        knob("mid", "Médiums", -12.0, 12.0, 0.0, "dB"),
+        knob("treble", "Aigus", -12.0, 12.0, 0.0, "dB"),
+        knob("presence", "Présence", -6.0, 9.0, 2.0, "dB"),
+        knob("master", "Master", -24.0, 6.0, -3.0, "dB"),
+    ];
     Cab => "cab", "Baffle", "Simulation de haut-parleurs (indispensable au casque)", Cabinet, [
-        choice("model", "Modèle", &["4x10", "8x10", "1x15"], 0.0),
+        choice("model", "Modèle", &["4x10", "8x10", "1x15", "4x12", "2x12", "1x12"], 0.0),
         amount("bright", "Brillance", 0.5),
         amount("mix", "Mix", 1.0),
     ];
@@ -232,6 +265,10 @@ fx_kinds! {
         knob("bits", "Bits", 2.0, 16.0, 8.0, ""),
         log_knob("downsample", "Réduction", 1.0, 40.0, 4.0, "x"),
         amount("mix", "Mix", 1.0),
+    ];
+    RingMod => "ring", "Ring Mod", "Sons métalliques, de cloche ou de robot", RingMod, [
+        log_knob("freq", "Fréquence", 20.0, 2000.0, 220.0, "Hz"),
+        amount("mix", "Mix", 0.5),
     ];
     Chorus => "chorus", "Chorus", "Son large et chatoyant (graves préservés)", Chorus, [
         log_knob("rate", "Vitesse", 0.05, 5.0, 0.8, "Hz"),
@@ -251,6 +288,16 @@ fx_kinds! {
         knob("feedback", "Réinjection", 0.0, 0.9, 0.4, ""),
         choice("stages", "Étages", &["4", "6", "8"], 0.0),
         amount("mix", "Mix", 0.5),
+    ];
+    Vibrato => "vibrato", "Vibrato", "La hauteur ondule, façon vieil ampli ou cassette", Vibrato, [
+        log_knob("rate", "Vitesse", 0.5, 12.0, 5.0, "Hz"),
+        amount("depth", "Profondeur", 0.5),
+        amount("mix", "Mix", 1.0),
+    ];
+    Rotary => "rotary", "Rotary", "Cabine rotative : tourbillon lent ou rapide (orgue, psyché)", Rotary, [
+        choice("speed", "Vitesse", &["Lent", "Rapide"], 0.0),
+        amount("depth", "Profondeur", 0.7),
+        amount("mix", "Mix", 1.0),
     ];
     Tremolo => "trem", "Trémolo", "Variation rythmique du volume", Tremolo, [
         log_knob("rate", "Vitesse", 0.5, 15.0, 5.0, "Hz"),

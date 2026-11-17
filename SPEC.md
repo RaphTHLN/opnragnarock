@@ -148,6 +148,25 @@ Ordre de la chaîne (fixe pour l'instant) :
 | 16 | Delay (à bande) | temps, répétitions, tonalité, mix |
 | 17 | Reverb (Freeverb, graves préservés) | taille, amorti, coupe-bas, mix |
 
+**Ajouts v0.2** (insérés à leur place dans la chaîne) :
+
+| Effet | Réglages |
+|---|---|
+| Swell (montée de volume) | seuil, durée de montée |
+| Boost (préampli propre) | gain, aigus, graves |
+| Wah (pédale ou LFO) | mode, position, vitesse, résonance, mix |
+| **Skoll** (ampli guitare 3 canaux) | canal Clean/Crunch/Lead, gain, graves, médiums, aigus, présence, master |
+| Baffle | + modèles guitare 4x12, 2x12, 1x12 |
+| Ring Mod | fréquence, mix |
+| Vibrato | vitesse, profondeur, mix |
+| Rotary (cabine Leslie) | vitesse lent/rapide (avec accélération), profondeur, mix |
+
+**Instruments** : chaque style appartient à la basse ou à la guitare (`styles::Instrument`).
+- Basculer d'instrument charge le premier style de l'autre instrument.
+- L'interface affiche alors l'ampli correspondant (Fenrir ou Skoll), les baffles adaptés et les styles de l'instrument.
+- Les deux amplis existent toujours dans la chaîne : les styles n'activent que celui de leur instrument (vérifié par un test).
+- Chaque effet a au plus 8 réglages (`MAX_PARAMS`).
+
 **Ajouter un effet** :
 1. Écrire une structure qui implémente `fx::Effect`.
 2. Ajouter une ligne dans la macro `fx_kinds!` (identifiant, nom, réglages).

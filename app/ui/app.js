@@ -28,6 +28,7 @@ function receive(msg) {
     S.style = msg.style;
     S.audio = msg.audio;
     S.metronome = msg.metronome;
+    S.instrument = msg.instrument || "bass";
     applySkin(msg.skin || "fenrir", false);
     if (!built) build();
     syncAll();
@@ -49,7 +50,8 @@ function h(tag, cls, html) {
 
 const FX_COLORS = {
   gate: "#8fa3b3", comp: "#4aa8ff", octave: "#7a7dff", envf: "#2fd0e0", pitch: "#b76bff",
-  detune: "#d983ff", drive: "#ff6a3d", thrash: "#e01b24", amp: "#ff7a3d", cab: "#c7854f", eq: "#9fd65a",
+  detune: "#d983ff", drive: "#ff6a3d", thrash: "#e01b24", amp: "#ff7a3d", gamp: "#ff7a3d", boost: "#f4511e", swell: "#80cbc4", wah: "#26a69a",
+  ring: "#c0ca33", vibrato: "#ab47bc", rotary: "#8d6e63", cab: "#c7854f", eq: "#9fd65a",
   crush: "#ff3d7f", chorus: "#4fe0d0", flanger: "#3db8ff", phaser: "#6fd86f", trem: "#ffc23d",
   delay: "#9b7bff", reverb: "#5c9cff",
 };
@@ -320,7 +322,7 @@ const SKINS = [
   { id: "fenrir", name: "Fenrir", desc: "Cuir noir, cuivre et givre", swatch: "linear-gradient(135deg, #0b0d12 0 40%, #c7854f 40% 65%, #6fd8ff 65%)" },
   { id: "cyber", name: "Cyberpunk", desc: "Néon, lignes de balayage, glitch", swatch: "linear-gradient(135deg, #06050c 0 35%, #ff2bd6 35% 65%, #00f0ff 65%)" },
   { id: "tweed", name: "Tweed 59", desc: "Ampli vintage, ivoire et ambre", swatch: "repeating-linear-gradient(45deg, #c8a46a 0 3px, #8a6a3a 3px 6px)" },
-  { id: "inferno", name: "Inferno", desc: "Acier, tôle larmée et braises", swatch: "linear-gradient(135deg, #1c1c1f 0 40%, #9a9a9a 40% 55%, #ff3b30 55% 80%, #ff8c1a 80%)" },
+  { id: "inferno", name: "Inferno", desc: "Blackwork : encre, os et épines", swatch: "linear-gradient(135deg, #000 0 42%, #f0ebe3 42% 47%, #000 47% 72%, #8a8a8a 72% 75%, #000 75%)" },
   { id: "insanity", name: "Insanity", desc: "Black metal : épines, chaînes, sang", swatch: "linear-gradient(160deg, #000 0 38%, #d8d1c0 38% 44%, #000 44% 70%, #7a0000 70%)" },
 ];
 
@@ -457,6 +459,7 @@ function buildTopbar() {
   setupSkinShapes();
   setupVisualizer();
   buildSkins();
+  ui.instrument = seg($("instrument"), [["bass", "BASSE"], ["guitar", "GUITARE"]], selectInstrument);
   $("prev-style").addEventListener("click", () => drum.step(-1, true));
   $("next-style").addEventListener("click", () => drum.step(1, true));
   $("preset-mod").addEventListener("click", () => S.style && selectStyle(S.style));
@@ -479,7 +482,25 @@ function selectStyle(id) {
   S.settings.output_gain_db = keep.output_gain_db;
   S.settings.oversampling = keep.oversampling;
   S.style = id;
+  S.instrument = st.instrument;
   send({ type: "set_style", id });
+  syncAll();
+}
+
+/** Passe de la basse à la guitare (ou l'inverse) : on charge le 1er style de l'instrument. */
+function selectInstrument(instrument) {
+  if (instrument === S.instrument) return;
+  const first = stylesFor(instrument)[0];
+  if (!first) return;
+  send({ type: "set_instrument", id: instrument });
+  // Rust renvoie l'état complet ; on applique déjà localement pour la réactivité.
+  const keep = S.settings;
+  S.settings = structuredClone(first.settings);
+  S.settings.input_gain_db = keep.input_gain_db;
+  S.settings.output_gain_db = keep.output_gain_db;
+  S.settings.oversampling = keep.oversampling;
+  S.style = first.id;
+  S.instrument = instrument;
   syncAll();
 }
 
@@ -597,32 +618,25 @@ const drum = {
   settleTimer: null,
 };
 
+/** Styles de l'instrument joué, dans l'ordre du catalogue. */
+const stylesFor = (instrument) => S.catalog.styles.filter((s) => s.instrument === instrument);
+
 function buildDrum() {
-  const styles = S.catalog.styles;
-  const n = styles.length;
-  const stepDeg = 360 / n;
   const itemH = 52;
-  const radius = itemH / 2 / Math.tan(((stepDeg / 2) * Math.PI) / 180);
   const cyl = $("drum-cyl");
-  const items = styles.map((st, i) => {
-    const it = h("div", "drum-item", `<span class="swatch"></span><span>${st.name}</span>`);
-    it.style.setProperty("--c", st.color);
-    it.style.transform = `rotateX(${-i * stepDeg}deg) translateZ(${radius}px)`;
-    it.addEventListener("click", () => {
-      if (drum.dragged) return;
-      goTo(i, true);
-    });
-    cyl.appendChild(it);
-    return it;
-  });
+  // Géométrie et contenu dépendent de l'instrument : reconstruits à chaque changement.
+  let styles = [];
+  let items = [];
+  let n = 1;
+  let stepDeg = 360;
+  let radius = 0;
 
   const mod = (a) => ((a % n) + n) % n;
   function render() {
     cyl.style.transform = `translateZ(${-radius}px) rotateX(${drum.pos * stepDeg}deg)`;
     const sel = mod(Math.round(drum.pos));
     items.forEach((it, i) => it.classList.toggle("selected", i === sel));
-    const st = styles[sel];
-    $("drum-desc").textContent = st.description;
+    $("drum-desc").textContent = styles[sel]?.description ?? "";
   }
   function settle() {
     drum.pos = Math.round(drum.pos);
@@ -639,6 +653,31 @@ function buildDrum() {
     render();
     if (commit) settle();
   }
+  drum.rebuild = (instrument) => {
+    drum.instrument = instrument;
+    styles = stylesFor(instrument);
+    n = Math.max(styles.length, 1);
+    stepDeg = 360 / n;
+    radius = itemH / 2 / Math.tan(((stepDeg / 2) * Math.PI) / 180);
+    cyl.innerHTML = "";
+    items = styles.map((st, i) => {
+      const it = h("div", "drum-item", `<span class="swatch"></span><span>${st.name}</span>`);
+      it.style.setProperty("--c", st.color);
+      it.style.transform = `rotateX(${-i * stepDeg}deg) translateZ(${radius}px)`;
+      it.addEventListener("click", () => {
+        if (drum.dragged) return;
+        goTo(i, true);
+      });
+      cyl.appendChild(it);
+      return it;
+    });
+    drum.pos = 0;
+    render();
+    // Bandeau défilant : l'instrument et ses styles, répétés pour une boucle sans couture.
+    const words = [instrument === "guitar" ? "Guitare" : "Basse", ...styles.map((s) => s.name)];
+    const line = words.map((w) => `<span>${w}</span>`).join("");
+    $("marquee-track").innerHTML = line + line;
+  };
   drum.step = (d, commit) => {
     drum.pos = Math.round(drum.pos) + d;
     render();
@@ -649,6 +688,7 @@ function buildDrum() {
     const i = styles.findIndex((s) => s.id === id);
     if (i >= 0) goTo(i, false);
   };
+  drum.rebuild(S.instrument);
 
   const el = $("drum");
   el.addEventListener("wheel", (e) => {
@@ -685,7 +725,6 @@ function buildDrum() {
     el.addEventListener("pointermove", move);
     el.addEventListener("pointerup", up);
   });
-  render();
 }
 
 // -------------------------------------------------------------- chaîne du signal
@@ -748,6 +787,15 @@ function buildFaders() {
 
 // ------------------------------------------------------------ tête d'ampli
 
+/** Les deux têtes d'ampli : Fenrir (basse) et Skoll (guitare). */
+const AMPS = {
+  bass: { fx: "amp", name: "FENRIR", sub: "BASS AMPLIFIER · MK I", cabs: [0, 1, 2] },
+  guitar: { fx: "gamp", name: "SKOLL", sub: "GUITAR AMPLIFIER · MK I", cabs: [3, 4, 5] },
+};
+const currentAmp = () => AMPS[S.instrument] || AMPS.bass;
+/** Effets affichés sur la tête d'ampli plutôt que sur le pedalboard. */
+const isPedal = (f) => !["amp", "gamp", "cab"].includes(f.id);
+
 function buildAmp() {
   const amp = $("amp");
   amp.innerHTML = `
@@ -759,13 +807,16 @@ function buildAmp() {
         </div>
         <div class="jewel" id="amp-jewel"></div>
         <div class="amp-logo">
-          <div class="amp-name">FENRIR</div>
-          <div class="amp-sub">BASS AMPLIFIER · MK I</div>
+          <div class="amp-name" id="amp-name">FENRIR</div>
+          <div class="amp-sub" id="amp-sub">BASS AMPLIFIER · MK I</div>
         </div>
         <div class="amp-logo-bm" id="amp-logo-bm"></div>
       </div>
-      <div class="amp-knobs" id="amp-knobs"></div>
+      <div class="amp-knobs" id="amp-knobs-amp"></div>
+      <div class="amp-knobs" id="amp-knobs-gamp"></div>
       <div class="amp-right">
+        <div class="amp-caption amp-channel">CANAL</div>
+        <div class="seg amp-channel" id="amp-channel"></div>
         <div class="amp-caption">BAFFLE</div>
         <div class="seg" id="cab-model"></div>
         <div class="amp-caption">CAB SIM</div>
@@ -775,38 +826,62 @@ function buildAmp() {
       </div>
     </div>`;
   $("amp-logo-bm").innerHTML = blackMetalLogo("INSANITY");
-  $("amp-power").addEventListener("click", () => setEnabled("amp", !fxState("amp").enabled));
+  $("amp-power").addEventListener("click", () => {
+    const id = currentAmp().fx;
+    setEnabled(id, !fxState(id).enabled);
+  });
   $("amp-rune").addEventListener("click", () => setEnabled("cab", !fxState("cab").enabled));
   $("amp-rune").style.cursor = "pointer";
 
-  const def = fxDef("amp");
-  const wrap = $("amp-knobs");
-  for (const p of def.params) {
-    const k = knob({
-      spec: p, value: fxState("amp").params[p.id], color: "#ff7a3d", cls: "amp-knob",
-      onChange: (v) => setParam("amp", p.id, v),
-    });
-    ui.knobs.set(`amp.${p.id}`, k);
-    wrap.appendChild(k.el);
+  // Potards des deux amplis (on n'affiche que ceux de l'instrument joué).
+  for (const id of ["amp", "gamp"]) {
+    const wrap = $(`amp-knobs-${id}`);
+    for (const p of fxDef(id).params) {
+      if (p.choices.length) continue; // le canal de Skoll est un sélecteur
+      const k = knob({
+        spec: p, value: fxState(id).params[p.id], color: "#ff7a3d", cls: "amp-knob",
+        onChange: (v) => setParam(id, p.id, v),
+      });
+      ui.knobs.set(`${id}.${p.id}`, k);
+      wrap.appendChild(k.el);
+    }
   }
 
-  const cab = fxDef("cab");
-  const model = cab.params.find((p) => p.id === "model");
-  ui.cabModel = seg($("cab-model"), model.choices.map((c, i) => [i, c]), (v) => {
-    setParam("cab", "model", v);
-    ui.cabModel.set(v);
+  const channel = fxDef("gamp").params.find((p) => p.id === "channel");
+  ui.ampChannel = seg($("amp-channel"), channel.choices.map((c, i) => [i, c.toUpperCase()]), (v) => {
+    setParam("gamp", "channel", v);
+    ui.ampChannel.set(v);
   });
+  ui.segs.set("gamp.channel", ui.ampChannel);
+
+  ui.cabChoices = fxDef("cab").params.find((p) => p.id === "model").choices;
 }
 
 function syncAmp() {
-  const on = fxState("amp").enabled;
+  const a = currentAmp();
+  const on = fxState(a.fx).enabled;
   $("amp").classList.toggle("off", !on);
+  $("amp").dataset.instrument = S.instrument;
   $("amp-power").classList.toggle("on", on);
   $("amp-jewel").classList.toggle("on", on);
+  $("amp-name").textContent = a.name;
+  $("amp-sub").textContent = a.sub;
+  $("amp-knobs-amp").hidden = a.fx !== "amp";
+  $("amp-knobs-gamp").hidden = a.fx !== "gamp";
+  for (const el of document.querySelectorAll(".amp-channel")) el.hidden = a.fx !== "gamp";
+
+  // Baffles proposés selon l'instrument (basse : 4x10/8x10/1x15, guitare : 4x12/2x12/1x12).
+  if (ui.cabFor !== S.instrument) {
+    ui.cabFor = S.instrument;
+    ui.cabModel = seg($("cab-model"), a.cabs.map((i) => [i, ui.cabChoices[i]]), (v) => {
+      setParam("cab", "model", v);
+      ui.cabModel.set(v);
+    });
+  }
+  ui.cabModel.set(Math.round(fxState("cab").params.model));
   const cabOn = fxState("cab").enabled;
   $("amp-rune").style.opacity = cabOn ? 1 : 0.35;
   $("amp-rune").title = `Simulation de baffle : ${cabOn ? "active" : "coupée"} (cliquer pour changer)`;
-  ui.cabModel.set(Math.round(fxState("cab").params.model));
 }
 
 // ------------------------------------------------------------------ pedalboard
@@ -827,7 +902,7 @@ function buildBoard() {
 
   const wrap = $("pedals");
   for (const f of S.catalog.fx) {
-    if (f.id === "amp" || f.id === "cab") continue; // présentés sur la tête d'ampli
+    if (!isPedal(f)) continue; // amplis et baffle : sur la tête d’ampli
     const color = FX_COLORS[f.id] || "#888";
     const el = h("div", "pedal");
     el.style.setProperty("--c", color);
@@ -892,7 +967,7 @@ function syncTabs() {
     const cat = b.dataset.cat;
     b.classList.toggle("on", cat === currentTab);
     const active = S.catalog.fx.filter(
-      (f) => f.id !== "amp" && f.id !== "cab" && (cat === "all" || f.category === cat) && fxState(f.id).enabled,
+      (f) => isPedal(f) && (cat === "all" || f.category === cat) && fxState(f.id).enabled,
     ).length;
     b.querySelector(".count").textContent = active ? active : "";
   }
@@ -1022,7 +1097,9 @@ function syncAll() {
   ui.faderIn.set(S.settings.input_gain_db);
   ui.faderOut.set(S.settings.output_gain_db);
   ui.quality.set(S.settings.oversampling);
+  if (drum.instrument !== S.instrument) drum.rebuild(S.instrument);
   if (S.style) drum.show(S.style);
+  ui.instrument?.set(S.instrument);
   metro.on = S.metronome.on;
   metro.bpm = Math.round(S.metronome.bpm);
   metro.volume = S.metronome.volume;

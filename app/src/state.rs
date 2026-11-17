@@ -13,11 +13,11 @@ use serde_json::{json, Map, Value};
 pub fn category(kind: FxKind) -> &'static str {
     use FxKind::*;
     match kind {
-        Gate | Compressor => "dynamics",
-        Drive | Thrash | Bitcrusher | Amp => "drive",
-        EnvFilter | Eq | Cab => "filter",
+        Gate | Compressor | Swell => "dynamics",
+        Boost | Drive | Thrash | Bitcrusher | Amp | GuitarAmp => "drive",
+        EnvFilter | Wah | Eq | Cab => "filter",
         Octaver | Pitch | Detune => "pitch",
-        Chorus | Flanger | Phaser | Tremolo => "modulation",
+        Chorus | Flanger | Phaser | Tremolo | Vibrato | Rotary | RingMod => "modulation",
         Delay | Reverb => "space",
     }
 }
@@ -48,7 +48,7 @@ pub fn catalog() -> Value {
         .iter()
         .map(|s| {
             json!({
-                "id": s.id, "name": s.name, "description": s.description,
+                "id": s.id, "instrument": s.instrument.id(), "name": s.name, "description": s.description,
                 "color": format!("#{:02x}{:02x}{:02x}", s.color[0], s.color[1], s.color[2]),
                 "settings": settings_to_json(&s.settings()),
             })
@@ -128,6 +128,8 @@ pub struct Persisted {
     pub metro_volume: f32,
     /// Skin de l'interface (identifiant CSS).
     pub skin: String,
+    /// Instrument joué : « bass » ou « guitar ».
+    pub instrument: String,
 }
 
 impl Default for Persisted {
@@ -144,6 +146,7 @@ impl Default for Persisted {
             metro_bpm: 100.0,
             metro_volume: 0.4,
             skin: "fenrir".into(),
+            instrument: "bass".into(),
         }
     }
 }

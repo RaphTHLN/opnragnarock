@@ -27,6 +27,9 @@
 
 * { box-sizing: border-box; }
 
+/* L'attribut `hidden` doit toujours masquer, même sur un élément en flex ou grid. */
+[hidden] { display: none !important; }
+
 html, body {
   margin: 0;
   height: 100%;
@@ -103,6 +106,8 @@ main {
 }
 .brand-word { font-size: 15px; letter-spacing: 0.32em; color: var(--dim); font-weight: 300; }
 .brand-word b { color: var(--text); font-weight: 600; }
+.instrument-switch { margin-left: 14px; }
+.instrument-switch button { padding: 5px 12px; letter-spacing: 0.14em; font-weight: 600; }
 
 .preset { display: flex; align-items: center; gap: 10px; }
 .preset-display {
@@ -966,7 +971,7 @@ select option { background: #11151c; }
 
 /* Décors réservés aux skins : invisibles par défaut. */
 .svg-defs { position: absolute; }
-.amp-logo-bm, .skin-chains, .skin-overlay { display: none; }
+.amp-logo-bm, .skin-chains, .skin-overlay, .skin-marquee { display: none; }
 
 /* =============================================================================
    Menu des skins

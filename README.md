@@ -10,11 +10,11 @@
   <img src="https://img.shields.io/badge/Windows-x64-0078d4?logo=windows" alt="Windows x64">
 </p>
 
-**OpenRagnarock** est un simulateur d'ampli basse et un pedalboard complet, **libre et gratuit**.
-Il fonctionne en application autonome (tu branches ta basse sur ta carte son et tu joues) ou comme plugin **VST3 / CLAP** dans ton logiciel de MAO.
+**OpenRagnarock** est un simulateur d'amplis **basse et guitare** et un pedalboard complet, **libre et gratuit**.
+Il fonctionne en application autonome (tu branches ton instrument sur ta carte son et tu joues) ou comme plugin **VST3 / CLAP** dans ton logiciel de MAO.
 Le son est entièrement écrit en **Rust** ; l'interface est une page web affichée par une WebView native.
 
-> *English: OpenRagnarock is a free and open source bass amp simulator and pedalboard written in Rust — standalone app and VST3/CLAP plugin. The UI and docs are in French for now; contributions in English are welcome.*
+> *English: OpenRagnarock is a free and open source bass & guitar amp simulator and pedalboard written in Rust — standalone app and VST3/CLAP plugin. The UI and docs are in French for now; contributions in English are welcome.*
 
 <p align="center">
   <img src="docs/images/skin-fenrir.png" alt="Interface d'OpenRagnarock : console, ampli Fenrir et pedalboard" width="100%">
@@ -22,16 +22,18 @@ Le son est entièrement écrit en **Rust** ; l'interface est une page web affich
 
 ## Fonctionnalités
 
-- 🎛️ **Roue de 12 styles prêts à jouer** : tu choisis un style, l'appli règle toute la chaîne. Tu retouches ensuite ce que tu veux.
-- 🔥 **Ampli Fenrir** : préampli à lampe simulé, *blend* clair/saturé (indispensable en basse), égaliseur 3 bandes, simulation de baffle 4x10 / 8x10 / 1x15.
-- 🧩 **18 effets** : dynamique, saturation, filtres, pitch, modulation, espace (détail plus bas).
-- 🎯 **Accordeur** précis jusqu'au Si grave des basses 5 cordes.
+- 🎸 **Basse ou guitare** : un clic en haut à gauche pour changer d'instrument. Chacun a son ampli, ses baffles et ses styles.
+- 🎛️ **Roue de 25 styles prêts à jouer** (13 basse, 12 guitare) : tu choisis un style, l'appli règle toute la chaîne. Tu retouches ensuite ce que tu veux.
+- 🔥 **Ampli basse Fenrir** : préampli à lampe simulé, *blend* clair/saturé, égaliseur 3 bandes, baffles 4x10 / 8x10 / 1x15.
+- ⚡ **Ampli guitare Skoll** : trois canaux Clean / Crunch / Lead, tonestack graves-médiums-aigus, présence, master, baffles 4x12 / 2x12 / 1x12.
+- 🧩 **24 effets** : dynamique, saturation, filtres, pitch, modulation, espace (détail plus bas).
+- 🎯 **Accordeur** pour la guitare comme pour la basse, jusqu'au Si grave des 5 cordes.
 - ⏱️ **Métronome**, avec tap tempo et temps fort accentué.
 - 🎨 **5 skins** : du cuivre vintage au black metal.
 - 🌌 **Visualiseur** : après une minute sans toucher à la souris ni au clavier, l'écran se transforme en visualiseur qui réagit à ton jeu (spectre, forme d'onde, étincelles sur les attaques). Il s'ouvre aussi avec la touche **V** et se ferme au moindre mouvement.
 - 💾 **Réglages sauvegardés** automatiquement.
-- 🔌 **Plugin VST3 et CLAP** : tous les réglages sont automatisables (plus de 80 paramètres).
-- ⚡ **Léger** : les 18 effets actifs consomment moins de 5 % d'un cœur CPU.
+- 🔌 **Plugin VST3 et CLAP** : tous les réglages sont automatisables (plus de 110 paramètres).
+- 🪶 **Léger** : même avec tous les blocs actifs à la fois, le traitement consomme moins de 7 % d'un cœur CPU.
 
 ## Télécharger
 
@@ -44,7 +46,7 @@ Les versions Windows sont générées automatiquement à chaque mise à jour de 
 | `SHA256SUMS.txt` | Les sommes de contrôle pour vérifier les téléchargements. |
 
 **Premier lancement**
-1. Ouvre les réglages audio (⚙) et choisis l'entrée de ta carte son, ainsi que le canal où ta basse est branchée.
+1. Ouvre les réglages audio (⚙) et choisis l'entrée de ta carte son, ainsi que le canal où ton instrument est branché.
 2. Choisis la sortie (casque conseillé), puis clique sur ▶.
 
 L'application nécessite le runtime **Microsoft WebView2**, déjà présent sur Windows 10 et 11 à jour.
@@ -57,7 +59,7 @@ L'application nécessite le runtime **Microsoft WebView2**, déjà présent sur 
   <img src="docs/images/skins.png" alt="Les 5 skins : Fenrir, Cyberpunk, Tweed 59, Inferno, Insanity" width="100%">
 </p>
 
-Le skin **Insanity** réagit à ton jeu : l'écran rougit quand tu joues fort, et l'ampli tremble sur les grosses attaques.
+Le skin **Inferno** reprend l'univers blackwork (encre, os, épines, typographies gothiques). Le skin **Insanity** réagit à ton jeu : l'écran rougit quand tu joues fort, et l'ampli tremble sur les grosses attaques.
 
 ## Visualiseur
 
@@ -71,11 +73,11 @@ Le spectre est calculé en Rust (FFT) à partir du son qui sort de la chaîne, e
 
 | Famille | Effets |
 |---|---|
-| Dynamique | Noise Gate · Compresseur |
-| Saturation | Drive (crunch / overdrive / fuzz) · **Thrash** (métal haut gain, deux étages) · Bitcrusher · Ampli **Fenrir** |
-| Filtres | Auto-Wah (filtre d'enveloppe) · EQ 5 bandes · Baffle |
+| Dynamique | Noise Gate · Compresseur · **Swell** (montée de volume façon archet) |
+| Saturation | **Boost** · Drive (crunch / overdrive / fuzz) · **Thrash** (métal haut gain, deux étages) · Bitcrusher · Amplis **Fenrir** (basse) et **Skoll** (guitare) |
+| Filtres | Auto-Wah (filtre d'enveloppe) · **Wah** (pédale ou auto) · EQ 5 bandes · Baffle (6 modèles) |
 | Pitch | Octaver (sub -1 / +1) · Pitch Shift (±2 octaves) · Detune |
-| Modulation | Chorus · Flanger · Phaser · Trémolo |
+| Modulation | **Ring Mod** · Chorus · Flanger · Phaser · **Vibrato** · **Rotary** (cabine Leslie) · Trémolo |
 | Espace | Delay (façon bande) · Reverb |
 
 Plusieurs effets sont pensés **pour la basse** :
@@ -83,18 +85,20 @@ Plusieurs effets sont pensés **pour la basse** :
 - le drive et le Thrash ont un *blend* pour garder la fondamentale propre ;
 - le pitch shift se cale sur la note jouée pour une octave propre.
 
-**Styles** : Clean, Funk Slap, Motown, Rock, Punk, Metal, Thrash Metal, Djent, Reggae / Dub, Synth Bass, Fuzz Doom, Jazz, Ambient.
+**Styles basse** : Clean, Funk Slap, Motown, Rock, Punk, Metal, Thrash Metal, Djent, Reggae / Dub, Synth Bass, Fuzz Doom, Jazz, Ambient.
+
+**Styles guitare** : Clean, Blues, Funk, Classic Rock, Hard Rock, Grunge, Metal, Thrash Metal, Djent, Shoegaze, Surf, Jazz.
 
 ## Comment ça marche
 
 ```mermaid
 flowchart LR
-    IN([Basse]) --> CARD[Carte son]
+    IN([Basse ou guitare]) --> CARD[Carte son]
     CARD --> ENGINE
 
     subgraph ENGINE [Moteur audio Rust]
         direction LR
-        G[Gate] --> C[Compresseur] --> FX[Pitch, filtres, saturation] --> AMP[Ampli Fenrir] --> CAB[Baffle] --> MOD[Modulation, delay, reverb]
+        G[Gate] --> C[Compresseur] --> FX[Pitch, filtres, saturation] --> AMP[Ampli Fenrir ou Skoll] --> CAB[Baffle] --> MOD[Modulation, delay, reverb]
     end
 
     ENGINE --> OUT([Casque / enceintes])
