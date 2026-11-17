@@ -3,8 +3,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/NCOMBES/OpenRagnarock/actions/workflows/ci.yml"><img src="https://github.com/NCOMBES/OpenRagnarock/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="https://github.com/NCOMBES/OpenRagnarock/releases/latest"><img src="https://img.shields.io/github/v/release/NCOMBES/OpenRagnarock?include_prereleases&label=t%C3%A9l%C3%A9charger" alt="Dernière version"></a>
+  <a href="https://github.com/natachaaaaa/opnragnarock/actions/workflows/ci.yml"><img src="https://github.com/natachaaaaa/opnragnarock/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/natachaaaaa/opnragnarock/releases/latest"><img src="https://img.shields.io/github/v/release/natachaaaaa/opnragnarock?include_prereleases&label=t%C3%A9l%C3%A9charger" alt="Dernière version"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-GPL--3.0-blue" alt="Licence GPL-3.0"></a>
   <img src="https://img.shields.io/badge/Rust-100%25-orange?logo=rust" alt="Rust">
   <img src="https://img.shields.io/badge/Windows-x64-0078d4?logo=windows" alt="Windows x64">
@@ -35,7 +35,7 @@ Le son est entièrement écrit en **Rust** ; l'interface est une page web affich
 
 ## Télécharger
 
-Les versions Windows sont générées automatiquement à chaque mise à jour de la branche `main`. Elles sont disponibles dans les **[Releases](https://github.com/NCOMBES/OpenRagnarock/releases/latest)** :
+Les versions Windows sont générées automatiquement à chaque mise à jour de la branche `main`. Elles sont disponibles dans les **[Releases](https://github.com/natachaaaaa/opnragnarock/releases/latest)** :
 
 | Fichier | Contenu |
 |---|---|
