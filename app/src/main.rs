@@ -24,7 +24,7 @@ use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
 use tao::window::WindowBuilder;
 use wry::http::Request;
-use wry::WebViewBuilder;
+use wry::{WebContext, WebViewBuilder};
 
 enum UserEvent {
     /// Message reçu de l'interface.
@@ -65,8 +65,12 @@ fn main() -> wry::Result<()> {
         .build(&event_loop)
         .expect("création de la fenêtre");
 
+    // Données de la WebView (cache…) dans le dossier de l'utilisateur, et non à côté
+    // de l'exécutable : sinon un dossier « .WebView2 » apparaîtrait dans Téléchargements.
+    let mut web_context = WebContext::new(state::data_dir().map(|d| d.join("WebView2")));
+
     let ipc_proxy = event_loop.create_proxy();
-    let webview = WebViewBuilder::new()
+    let webview = WebViewBuilder::new_with_web_context(&mut web_context)
         .with_custom_protocol("or".into(), |_id, req| assets::serve(req))
         .with_url(assets::START_URL)
         .with_ipc_handler(move |req: Request<String>| {

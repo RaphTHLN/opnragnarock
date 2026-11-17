@@ -159,6 +159,18 @@ fn config_path() -> Option<PathBuf> {
     Some(base.join("OpenRagnarock").join("state.json"))
 }
 
+/// Dossier des données locales non sauvegardées (cache de la WebView…) :
+/// `%LOCALAPPDATA%\OpenRagnarock` sous Windows.
+pub fn data_dir() -> Option<PathBuf> {
+    if let Some(dir) = std::env::var_os("OPENRAGNAROCK_CONFIG_DIR") {
+        return Some(PathBuf::from(dir));
+    }
+    std::env::var_os("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))
+        .map(|base| base.join("OpenRagnarock"))
+}
+
 impl Persisted {
     pub fn load() -> Self {
         let Some(txt) = config_path().and_then(|p| std::fs::read_to_string(p).ok()) else {

@@ -22,7 +22,7 @@ Copy-Item LICENSE "$stage\LICENSE.txt"
 
 @"
 OpenRagnarock $version - simulateur d'ampli basse open source (GPL-3.0)
-https://github.com/OWNER/OpenRagnarock
+https://github.com/NCOMBES/OpenRagnarock
 
 APPLICATION
   Lancer OpenRagnarock.exe (aucune installation necessaire).
