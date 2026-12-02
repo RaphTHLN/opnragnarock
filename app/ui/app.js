@@ -217,6 +217,9 @@ function seg(el, options, onPick) {
     set(v) {
       for (const [value, b] of buttons) b.classList.toggle("on", value === v);
     },
+    enable(v, on) {
+      for (const [value, b] of buttons) if (value === v) b.disabled = !on;
+    },
   };
 }
 
@@ -1044,7 +1047,10 @@ function syncSettings() {
   const a = S.audio;
   fillSelect($("in-device"), a.inputs, a.input);
   fillSelect($("out-device"), a.outputs, a.output);
-  ui.channel.set(a.channel);
+  // Carte mono : un seul canal, la basse est forcément sur l'entrée 1.
+  const mono = a.input_channels === 1;
+  ui.channel.enable(1, !mono);
+  ui.channel.set(mono ? 0 : a.channel);
   ui.rate.set(a.sample_rate);
   ui.buffer.set(a.buffer);
   const st = $("modal-status");

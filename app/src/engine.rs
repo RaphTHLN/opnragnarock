@@ -79,15 +79,22 @@ struct OutputState {
     viz: rtrb::Producer<f32>,
 }
 
+/// Nombre maximal de canaux d'entrée du périphérique (0 si inconnu).
+pub fn max_input_channels(device: &Device) -> u16 {
+    device.supported_input_configs().map(|ranges| ranges.map(|r| r.channels()).max().unwrap_or(0)).unwrap_or(0)
+}
+
 /// Choisit une configuration supportée à la fréquence demandée.
 /// Préfère le format `f32`, puis le moins de canaux possible (≥ `min_channels`).
 fn pick_config(
-    ranges: impl Iterator<Item = SupportedStreamConfigRange>,
+    ranges: &[SupportedStreamConfigRange],
     rate: u32,
     min_channels: u16,
 ) -> Option<SupportedStreamConfigRange> {
     let mut candidates: Vec<_> = ranges
+        .iter()
         .filter(|r| r.min_sample_rate() <= rate && rate <= r.max_sample_rate() && r.channels() >= min_channels)
+        .cloned()
         .collect();
     candidates.sort_by_key(|r| (r.sample_format() != SampleFormat::F32, r.channels()));
     candidates.into_iter().next()
@@ -110,17 +117,18 @@ impl Engine {
     pub fn start(input: &NamedDevice, output: &NamedDevice, cfg: &EngineConfig, shared: Arc<Shared>) -> Result<Self> {
         let rate = cfg.sample_rate;
 
-        let in_range = pick_config(
-            input.device.supported_input_configs().context("lecture des formats d'entrée")?,
-            rate,
-            cfg.input_channel as u16 + 1,
-        )
-        .ok_or_else(|| {
-            anyhow!("« {} » ne supporte pas {rate} Hz avec ≥ {} canal(aux)", input.name, cfg.input_channel + 1)
-        })?;
+        // Une carte mono (un seul canal) n'a pas d'« entrée 2 » : on se rabat alors sur
+        // le seul canal disponible plutôt que de refuser de démarrer.
+        let in_ranges: Vec<_> =
+            input.device.supported_input_configs().context("lecture des formats d'entrée")?.collect();
+        let in_range = pick_config(&in_ranges, rate, cfg.input_channel as u16 + 1)
+            .or_else(|| pick_config(&in_ranges, rate, 1))
+            .ok_or_else(|| anyhow!("« {} » ne supporte pas {rate} Hz", input.name))?;
+        let input_channel = cfg.input_channel.min(in_range.channels() as usize - 1);
+        let out_ranges: Vec<_> =
+            output.device.supported_output_configs().context("lecture des formats de sortie")?.collect();
         let out_range =
-            pick_config(output.device.supported_output_configs().context("lecture des formats de sortie")?, rate, 1)
-                .ok_or_else(|| anyhow!("« {} » ne supporte pas {rate} Hz", output.name))?;
+            pick_config(&out_ranges, rate, 1).ok_or_else(|| anyhow!("« {} » ne supporte pas {rate} Hz", output.name))?;
 
         let in_buf = buffer_size_for(&in_range, cfg.buffer_size);
         let out_buf = buffer_size_for(&out_range, cfg.buffer_size);
@@ -147,7 +155,7 @@ impl Engine {
         chain.prepare(rate as f32);
 
         let sinks = InputSinks { main: producer, tuner: tuner_producer };
-        let input_stream = build_input(&input.device, &in_cfg, in_buf, cfg.input_channel, sinks, shared.clone())?;
+        let input_stream = build_input(&input.device, &in_cfg, in_buf, input_channel, sinks, shared.clone())?;
         let sinks = OutputState { input: consumer, chain, viz: viz_producer };
         let output_stream = build_output(&output.device, &out_cfg, out_buf, sinks, prefill, shared)?;
 
@@ -159,7 +167,8 @@ impl Engine {
             BufferSize::Default => "auto".into(),
         };
         let description = format!(
-            "{} kHz · buffer {} · ~{:.0} ms",
+            "{}{} kHz · buffer {} · ~{:.0} ms",
+            if in_cfg.channels() == 1 { "mono · " } else { "" },
             rate as f32 / 1000.0,
             buf_txt(out_buf),
             // Latence approximative : pré-remplissage + un buffer d'entrée + un de sortie.

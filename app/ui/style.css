@@ -455,6 +455,7 @@ main {
   background: transparent;
 }
 .seg button.on { color: var(--ink); background: linear-gradient(180deg, var(--frost-2), var(--frost)); box-shadow: 0 0 10px rgba(111, 216, 255, 0.45); }
+.seg button:disabled { opacity: 0.35; cursor: not-allowed; }
 
 /* --- Faders verticaux (entrée / sortie) ---------------------------------- */
 .fader {

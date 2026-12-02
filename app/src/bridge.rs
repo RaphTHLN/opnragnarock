@@ -340,6 +340,8 @@ impl Controller {
 
     fn state_script(&self) -> String {
         let names = |l: &[NamedDevice]| l.iter().map(|d| d.name.clone()).collect::<Vec<_>>();
+        let input_channels =
+            self.input_idx.and_then(|i| self.inputs.get(i)).map(|d| engine::max_input_channels(&d.device));
         let payload = json!({
             "type": "state",
             "catalog": state::catalog(),
@@ -353,6 +355,8 @@ impl Controller {
                 "input": self.input_idx,
                 "output": self.output_idx,
                 "channel": self.input_channel,
+                // 1 = carte mono : l'interface désactive alors « Entrée 2 ».
+                "input_channels": input_channels,
                 "sample_rate": self.sample_rate,
                 "buffer": self.buffer_size,
                 "running": self.engine.is_some(),
